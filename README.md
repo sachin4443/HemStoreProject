@@ -10,7 +10,7 @@ Three portals in one site:
 |---|---|---|
 | Student | HEM Virtues ID and password, or the **Redeem in HEM Store** button on the HEM Virtues dashboard | redeem points into shopping money, shop, wishlist, cart, order, track, confirm delivery |
 | Vendor (shop) | e-mail + password, after registering and HEM approval | products (sent for approval), assigned orders, status, delivery proof (photo + student's code), invoices, payments |
-| Admin (HEM team) | e-mail + password | dashboard, points rules, student wallets, products and categories, vendor approval, order verification and assignment, tracking, invoices, payments, reports, admins |
+| Admin (HEM team) | e-mail + password | dashboard, points rules, student wallets, products and categories, vendor approval, full vendor details and documents, order verification and assignment, tracking, invoices, payments, 16 reports with Excel download, admins and their access |
 
 ## How points work
 
@@ -22,6 +22,28 @@ Three portals in one site:
   **Shopping money = money from redeemed points − orders + refunds.**
 * Redeeming always asks HEM Virtues for the live total and locks the student's wallet, so a double
   click cannot spend the same points twice.
+
+## Admin access rights
+
+Every admin menu is a screen with its own rights: **View**, and where they apply **Add**, **Edit**,
+**Delete** and **Excel export** (set per admin in *Admins & Access*). A *full access* admin can do
+everything. The server checks the rights on every API call (`Services/AdminAccess.cs`); the pages
+only hide what an admin cannot use.
+
+* The first admin, and admins that existed before rights were added, have full access.
+* An admin can give only the rights they have; only a full-access admin can make another one.
+* There is always at least one active full-access admin; nobody can switch off or delete themselves.
+* Deleting is allowed only where nothing depends on it: a vendor, product or category that was never
+  used in an order. Otherwise pause / hide it. Adds, changes, deletes and downloads are listed in the
+  activity log (`admin_log`).
+
+## Reports
+
+*Reports & Analytics* lists 16 reports (`Services/ReportService.cs`), each with a date range and an
+Excel (.xlsx) download: order summary (placed, sent to vendors, delivered to students, cancelled), all
+orders, orders by status, day-wise, cancelled orders, vendor list with full details, vendor-wise
+orders, vendor-wise payment balance, invoices and payments, payments made, stock, product-wise and
+category-wise sales, student-wise, school-wise and wallet transactions. Dates are India days.
 
 ## How the two sites talk
 

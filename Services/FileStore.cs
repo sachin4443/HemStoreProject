@@ -64,6 +64,14 @@ namespace HemStore.Services
             return p.StartsWith(Path.Combine(_root, folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(p) ? p : null;
         }
 
+        /// <summary>Removes a stored file (nothing happens when it is not there).</summary>
+        public void Delete(string folder, string? name)
+        {
+            var p = PathOf(folder, name);
+            if (p == null) return;
+            try { File.Delete(p); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
         public static string ContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".jpg" => "image/jpeg",

@@ -12,15 +12,17 @@ var ADMIN_MENU = [
   ['Catalogue', [['a-products', 'bag', 'Products', 'products_pending'], ['a-vendor-approval', 'shield', 'Vendor Approval', 'vendors_pending'], ['a-vendors', 'store', 'Vendors']]],
   ['Orders', [['a-verify', 'clip', 'Order Verification', 'to_verify'], ['a-assign', 'pin', 'Vendor Assignment', 'to_assign'], ['a-tracking', 'truck', 'Order Tracking']]],
   ['Payments', [['a-invoices', 'file', 'Invoices', 'invoices_submitted'], ['a-payments', 'bank', 'Vendor Payments', 'invoices_to_pay']]],
-  ['Team', [['a-admins', 'users', 'Admins']]]
+  ['Team', [['a-admins', 'users', 'Admins & Access'], ['a-account', 'user', 'My Account']]]
 ];
 
 function workShell(kind, active, title, sub, body, actions) {
   var menu = kind === 'v' ? VENDOR_MENU : ADMIN_MENU, counts = (kind === 'v' ? S.vCounts : S.aCounts) || {};
   var name = (S.me && S.me.name) || '';
-  var who = '<div class="who"><div class="avatar' + (kind === 'v' ? ' blue' : '') + '">' + esc(initials(name)) + '</div><div class="small"><b>' + esc(name) + '</b><div class="muted">' + (kind === 'v' ? 'Vendor' : 'HEM-Store Admin') + '</div></div></div>';
+  var who = '<div class="who"><div class="avatar' + (kind === 'v' ? ' blue' : '') + '">' + esc(initials(name)) + '</div><div class="small"><b>' + esc(name) + '</b><div class="muted">' + (kind === 'v' ? 'Vendor' : (S.aMe && S.aMe.isSuper ? 'Admin · full access' : 'HEM-Store Admin')) + '</div></div></div>';
   var flat = [];
-  var side = '<aside class="side ' + (kind === 'v' ? 'vendor' : '') + '">' + logo(false, '#' + (kind === 'v' ? 'v-dash' : 'a-dash')) + menu.map(function (g) {
+  // Admins see only the screens they have access to.
+  if (kind === 'a') menu = menu.map(function (g) { return [g[0], g[1].filter(function (m) { return can(m[0].slice(2)); })]; }).filter(function (g) { return g[1].length; });
+  var side = '<aside class="side ' + (kind === 'v' ? 'vendor' : '') + '">' + logo(false, '#' + (kind === 'v' ? 'v-dash' : firstAdminScreen())) + menu.map(function (g) {
     return '<div class="grp">' + g[0] + '</div>' + g[1].map(function (m) {
       flat.push(m);
       var n = m[3] ? counts[m[3]] : 0;
@@ -31,7 +33,7 @@ function workShell(kind, active, title, sub, body, actions) {
   var total = Object.keys(counts).reduce(function (s, k) { return s + (Number(counts[k]) || 0); }, 0);
   return '<div class="w-shell">' + side + '<div class="w-main"><div class="w-top"><div class="row" style="gap:10px">' +
     '<span class="pill ' + (kind === 'v' ? 'blue' : 'plum') + '">' + I(kind === 'v' ? 'store' : 'shield') + (kind === 'v' ? ' Vendor Portal' : ' Admin Portal') + '</span>' + pick + '</div>' +
-    '<div class="row"><a class="icon-btn" href="#' + (kind === 'v' ? 'v-orders' : 'a-dash') + '" aria-label="Things to do">' + I('bell') + (total ? '<span class="badge">' + total + '</span>' : '') + '</a>' + who +
+    '<div class="row"><a class="icon-btn" href="#' + (kind === 'v' ? 'v-orders' : firstAdminScreen()) + '" aria-label="Things to do">' + I('bell') + (total ? '<span class="badge">' + total + '</span>' : '') + '</a>' + who +
     '<button class="icon-btn show-sm" data-act="logout" aria-label="Log out">' + I('logout') + '</button></div></div>' +
     '<div class="w-body"><div class="page-title"><div><h1>' + title + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' + (actions ? '<div class="row">' + actions + '</div>' : '') + '</div>' + body + '</div></div></div>';
 }
