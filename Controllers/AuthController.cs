@@ -101,7 +101,7 @@ namespace HemStore.Controllers
             await c.ExecuteAsync("LOCK TABLE admins IN EXCLUSIVE MODE", transaction: tx);
             if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM admins)", transaction: tx))
                 throw new StoreException("The first admin is already set up. Please log in.", 409);
-            int id = await c.ExecuteScalarAsync<int>("INSERT INTO admins (name, email, password_hash) VALUES (@name, @email, @hash) RETURNING id",
+            int id = await c.ExecuteScalarAsync<int>("INSERT INTO admins (name, email, password_hash, is_super) VALUES (@name, @email, @hash, true) RETURNING id",
                 new { name, email, hash = Hash(m!.Password!) }, tx);
             await tx.CommitAsync();
             await SignInAsync(Roles.Admin, id, name);

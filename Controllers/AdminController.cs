@@ -12,6 +12,7 @@ namespace HemStore.Controllers
     [ApiController]
     [Route("api/admin")]
     [Authorize(Policy = Roles.Admin)]
+    [AdminPerm]
     public class AdminController : ControllerBase
     {
         private readonly Db _db;
@@ -19,17 +20,63 @@ namespace HemStore.Controllers
         private readonly WalletService _wallet;
         private readonly SettingsService _settings;
         private readonly FileStore _files;
+        private readonly AdminAccessService _access;
+        private readonly ReportService _reports;
 
-        public AdminController(Db db, OrderService orders, WalletService wallet, SettingsService settings, FileStore files)
+        public AdminController(Db db, OrderService orders, WalletService wallet, SettingsService settings, FileStore files, AdminAccessService access, ReportService reports)
         {
             _db = db;
             _orders = orders;
             _wallet = wallet;
             _settings = settings;
             _files = files;
+            _access = access;
+            _reports = reports;
         }
 
         private string MyName => Me.Name(User);
+
+        /// <summary>The logged-in admin's rights (read by [AdminPerm] before every call).</summary>
+        private AdminAccess Access => HttpContext.Items[typeof(AdminAccess)] as AdminAccess ?? throw new StoreException("Please log in again.", 401);
+
+        private void Need(string modules, string action)
+        {
+            if (!Access.CanAny(modules, action)) throw new StoreException("You do not have permission to " + Perms.Label(action) + " this. Ask a full-access admin.", 403);
+        }
+
+        private Task LogAsync(Npgsql.NpgsqlConnection c, string action, string detail, System.Data.IDbTransaction? tx = null) =>
+            c.ExecuteAsync("INSERT INTO admin_log (admin_id, admin_name, action, detail) VALUES (@id, @name, @action, @detail)",
+                new { id = Me.Id(User), name = MyName, action, detail }, tx);
+
+        // ------------------------------------------------------------------ who am I, what may I do, what is waiting
+        [HttpGet("me")]
+        public async Task<IActionResult> MeInfo()
+        {
+            var a = Access;
+            await using var c = await _db.OpenAsync();
+            var t = await c.QuerySingleAsync<Todo>(TodoSql);
+            // Only show counts for the screens this admin can open.
+            var todo = new Dictionary<string, int>();
+            void Put(string key, string module, int n) { if (a.Can(module, Perms.View)) todo[key] = n; }
+            Put("to_verify", "verify", t.ToVerify); Put("to_assign", "assign", t.ToAssign); Put("vendors_pending", "vendor-approval", t.VendorsPending);
+            Put("products_pending", "products", t.ProductsPending); Put("invoices_submitted", "invoices", t.InvoicesSubmitted); Put("invoices_to_pay", "payments", t.InvoicesToPay);
+            return Ok(new
+            {
+                success = true,
+                id = a.Id, name = a.Name, isSuper = a.IsSuper, rights = a.Effective, todo,
+                modules = Perms.Modules.Select(m => new { m.Key, m.Name, m.Group, m.Actions, m.Hint })
+            });
+        }
+
+        private class Todo { public int ToVerify { get; set; } public int ToAssign { get; set; } public int VendorsPending { get; set; } public int ProductsPending { get; set; } public int InvoicesSubmitted { get; set; } public int InvoicesToPay { get; set; } }
+
+        private const string TodoSql = @"
+                SELECT (SELECT count(*) FROM orders WHERE status = 'Placed')::int AS to_verify,
+                       (SELECT count(*) FROM orders WHERE status = 'Verified')::int AS to_assign,
+                       (SELECT count(*) FROM vendors WHERE status = 'Pending')::int AS vendors_pending,
+                       (SELECT count(*) FROM products WHERE status = 'Pending')::int AS products_pending,
+                       (SELECT count(*) FROM invoices WHERE status = 'Submitted')::int AS invoices_submitted,
+                       (SELECT count(*) FROM invoices WHERE status = 'Approved')::int AS invoices_to_pay";
 
         private static object AdminView(OrderService.OrderRow o) => new
         {
@@ -42,6 +89,7 @@ namespace HemStore.Controllers
 
         // ------------------------------------------------------------------ dashboard
         [HttpGet("dashboard")]
+        [AdminPerm("dash")]
         public async Task<IActionResult> Dashboard()
         {
             var settings = await _settings.GetAsync();
@@ -54,13 +102,7 @@ namespace HemStore.Controllers
                        (SELECT coalesce(sum(last_total_points), 0) FROM students)::bigint AS points_earned_known,
                        (SELECT coalesce(sum(amount), 0) FROM invoices WHERE status IN ('Submitted', 'Approved')) AS payable,
                        (SELECT coalesce(sum(o.amount), 0) FROM orders o WHERE o.status = 'Delivered' AND o.invoice_id IS NULL) AS not_invoiced");
-            var todo = await c.QuerySingleAsync(@"
-                SELECT (SELECT count(*) FROM orders WHERE status = 'Placed')::int AS to_verify,
-                       (SELECT count(*) FROM orders WHERE status = 'Verified')::int AS to_assign,
-                       (SELECT count(*) FROM vendors WHERE status = 'Pending')::int AS vendors_pending,
-                       (SELECT count(*) FROM products WHERE status = 'Pending')::int AS products_pending,
-                       (SELECT count(*) FROM invoices WHERE status = 'Submitted')::int AS invoices_submitted,
-                       (SELECT count(*) FROM invoices WHERE status = 'Approved')::int AS invoices_to_pay");
+            var todo = await c.QuerySingleAsync(TodoSql);
             var months = await MonthsAsync(c, 6);
             var latest = await c.QueryAsync<OrderService.OrderRow>(OrderService.ListSql + " ORDER BY o.placed_at DESC LIMIT 8");
             return Ok(new { success = true, kpi = k, todo, months, latest = latest.Select(AdminView), pointValue = settings.PointValue });
@@ -76,6 +118,7 @@ namespace HemStore.Controllers
 
         // ------------------------------------------------------------------ settings
         [HttpGet("settings")]
+        [AdminPerm("points")]
         public async Task<IActionResult> Settings()
         {
             var s = await _settings.GetAsync();
@@ -87,6 +130,7 @@ namespace HemStore.Controllers
         public class SettingsDto { public decimal PointValue { get; set; } public int MinRedeem { get; set; } public int MaxRedeemPerMonth { get; set; } public bool StoreOpen { get; set; } public string? DeliveryDays { get; set; } }
 
         [HttpPost("settings")]
+        [AdminPerm("points", Perms.Edit)]
         public async Task<IActionResult> SaveSettings([FromBody] SettingsDto m)
         {
             if (m == null) throw new StoreException("Invalid request.");
@@ -121,6 +165,7 @@ namespace HemStore.Controllers
 
         // ------------------------------------------------------------------ student wallets
         [HttpGet("wallets")]
+        [AdminPerm("wallets")]
         public async Task<IActionResult> Wallets(string? q, int page = 1)
         {
             page = Math.Max(1, page);
@@ -141,6 +186,7 @@ namespace HemStore.Controllers
         }
 
         [HttpGet("wallets/{id:int}")]
+        [AdminPerm("wallets")]
         public async Task<IActionResult> Wallet(int id)
         {
             await using var c = await _db.OpenAsync();
@@ -156,6 +202,7 @@ namespace HemStore.Controllers
 
         /// <summary>Adds or takes away store points (shown in the student's history with the reason).</summary>
         [HttpPost("wallets/{id:int}/adjust")]
+        [AdminPerm("wallets", Perms.Edit)]
         public async Task<IActionResult> Adjust(int id, [FromBody] AdjustDto m)
         {
             if (m == null || m.Points == 0 || Math.Abs(m.Points) > 10000) throw new StoreException("Enter the points to add or take away (up to 10,000).");
@@ -175,6 +222,7 @@ namespace HemStore.Controllers
 
         // ------------------------------------------------------------------ categories and products
         [HttpGet("products")]
+        [AdminPerm("products")]
         public async Task<IActionResult> Products()
         {
             var settings = await _settings.GetAsync();
@@ -197,6 +245,7 @@ namespace HemStore.Controllers
         [HttpPost("products/{id:int}")]
         public async Task<IActionResult> SaveProduct(int? id, [FromForm] AdminProductForm f)
         {
+            Need("products", id is > 0 ? Perms.Edit : Perms.Add);
             await using var c = await _db.OpenAsync();
             var v = await VendorController.CheckProductAsync(c, f);
             int? vendorId = f.VendorId is > 0 ? f.VendorId : null;
@@ -222,6 +271,7 @@ namespace HemStore.Controllers
         public class ReviewDto { public string? Action { get; set; } public string? Note { get; set; } }
 
         [HttpPost("products/{id:int}/review")]
+        [AdminPerm("products", Perms.Edit)]
         public async Task<IActionResult> ReviewProduct(int id, [FromBody] ReviewDto m)
         {
             string? status = m?.Action switch { "approve" => "Live", "show" => "Live", "reject" => "Rejected", "hide" => "Hidden", _ => null };
@@ -240,6 +290,7 @@ namespace HemStore.Controllers
         [HttpPost("categories")]
         public async Task<IActionResult> SaveCategory([FromBody] CategoryDto m)
         {
+            Need("products", m?.Id is > 0 ? Perms.Edit : Perms.Add);
             string name = (m?.Name ?? "").Trim();
             if (name.Length < 2 || name.Length > 60) throw new StoreException("Please enter the category name.");
             string color = Regex.IsMatch(m!.Color ?? "", "^#[0-9A-Fa-f]{6}$") ? m.Color! : "#6B2FA8";
@@ -261,8 +312,42 @@ namespace HemStore.Controllers
             return Ok(new { success = true, message = "Category added." });
         }
 
+        /// <summary>Deletes a product that was never ordered (an ordered one can only be hidden).</summary>
+        [HttpDelete("products/{id:int}")]
+        [AdminPerm("products", Perms.Delete)]
+        public async Task<IActionResult> DeleteProduct(int id)
+        {
+            await using var c = await _db.OpenAsync();
+            var p = await c.QueryFirstOrDefaultAsync<(string Name, string? ImageFile)>("SELECT name, image_file FROM products WHERE id = @id", new { id });
+            if (p.Name == null) throw new StoreException("Product not found.", 404);
+            if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM order_items WHERE product_id = @id)", new { id }))
+                throw new StoreException("Students have ordered this product, so it stays in their order history. Hide it instead.", 409);
+            await using var tx = await c.BeginTransactionAsync();
+            await c.ExecuteAsync("DELETE FROM cart_items WHERE product_id = @id; DELETE FROM wishlist WHERE product_id = @id; DELETE FROM products WHERE id = @id", new { id }, tx);
+            await LogAsync(c, "Product deleted", $"#{id} {p.Name}", tx);
+            await tx.CommitAsync();
+            if (p.ImageFile != null && !await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM order_items WHERE image_file = @f)", new { f = p.ImageFile }))
+                _files.Delete("products", p.ImageFile);
+            return Ok(new { success = true, message = "Product deleted." });
+        }
+
+        [HttpDelete("categories/{id:int}")]
+        [AdminPerm("products", Perms.Delete)]
+        public async Task<IActionResult> DeleteCategory(int id)
+        {
+            await using var c = await _db.OpenAsync();
+            string? name = await c.ExecuteScalarAsync<string?>("SELECT name FROM categories WHERE id = @id", new { id });
+            if (name == null) throw new StoreException("Category not found.", 404);
+            if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM products WHERE category_id = @id)", new { id }))
+                throw new StoreException("This category still has products. Move or delete them first, or switch the category off.", 409);
+            await c.ExecuteAsync("DELETE FROM categories WHERE id = @id", new { id });
+            await LogAsync(c, "Category deleted", name);
+            return Ok(new { success = true, message = "Category deleted." });
+        }
+
         // ------------------------------------------------------------------ vendors
         [HttpGet("vendors")]
+        [AdminPerm("vendors|vendor-approval")]
         public async Task<IActionResult> Vendors()
         {
             await using var c = await _db.OpenAsync();
@@ -280,6 +365,7 @@ namespace HemStore.Controllers
         }
 
         [HttpGet("vendors/{id:int}/documents/{docId:int}")]
+        [AdminPerm("vendors|vendor-approval")]
         public async Task<IActionResult> VendorDocument(int id, int docId)
         {
             await using var c = await _db.OpenAsync();
@@ -293,6 +379,7 @@ namespace HemStore.Controllers
         {
             string? status = m?.Action switch { "approve" => "Active", "activate" => "Active", "reject" => "Rejected", "suspend" => "Suspended", _ => null };
             if (status == null) throw new StoreException("Invalid action.");
+            Need(m!.Action is "approve" or "reject" ? "vendor-approval" : "vendors", Perms.Edit);
             string? note = string.IsNullOrWhiteSpace(m!.Note) ? null : m.Note.Trim();
             if (status is "Rejected" or "Suspended" && (note?.Length ?? 0) < 3) throw new StoreException("Please write the reason.");
             await using var c = await _db.OpenAsync();
@@ -303,8 +390,167 @@ namespace HemStore.Controllers
             return Ok(new { success = true, message = m.Action switch { "approve" => "Vendor approved. They can log in now.", "reject" => "Application rejected.", "suspend" => "Shop paused.", _ => "Shop is active again." } });
         }
 
+        /// <summary>Everything about one shop: details it gave, documents, products, orders, invoices and payments.</summary>
+        [HttpGet("vendors/{id:int}")]
+        [AdminPerm("vendors|vendor-approval")]
+        public async Task<IActionResult> VendorDetail(int id)
+        {
+            await using var c = await _db.OpenAsync();
+            var v = await c.QueryFirstOrDefaultAsync(@"
+                SELECT id, business_name, owner_name, email, phone, gstin, pan, address, city, pin_from, pin_to, delivery_days, categories,
+                       bank_name, bank_account, bank_ifsc, status, review_note, applied_at, reviewed_at, reviewed_by, last_login_at,
+                       (locked_until > now()) AS locked
+                FROM vendors WHERE id = @id", new { id });
+            if (v == null) throw new StoreException("Vendor not found.", 404);
+            var docs = await c.QueryAsync(@"SELECT id, doc_type AS type, original, uploaded_at, lower(right(file_name, 4)) = '.pdf' AS is_pdf
+                                            FROM vendor_documents WHERE vendor_id = @id ORDER BY id", new { id });
+            var stats = await c.QuerySingleAsync(@"
+                SELECT count(*) FILTER (WHERE status <> 'Cancelled')::int AS orders,
+                       count(*) FILTER (WHERE status = 'Assigned')::int AS waiting,
+                       count(*) FILTER (WHERE status IN ('Accepted', 'Packed', 'Shipped', 'Out for delivery'))::int AS on_the_way,
+                       count(*) FILTER (WHERE status = 'Delivered')::int AS delivered,
+                       count(*) FILTER (WHERE status = 'Cancelled')::int AS cancelled,
+                       coalesce(sum(amount) FILTER (WHERE status = 'Delivered'), 0) AS delivered_value,
+                       coalesce(sum(amount) FILTER (WHERE status = 'Delivered' AND invoice_id IS NULL), 0) AS not_invoiced,
+                       round(avg(extract(epoch FROM (delivered_at - placed_at)) / 86400) FILTER (WHERE status = 'Delivered')::numeric, 1) AS avg_days,
+                       (SELECT coalesce(sum(amount), 0) FROM invoices WHERE vendor_id = @id AND status = 'Submitted') AS to_check,
+                       (SELECT coalesce(sum(amount), 0) FROM invoices WHERE vendor_id = @id AND status = 'Approved') AS to_pay,
+                       (SELECT coalesce(sum(amount), 0) FROM invoices WHERE vendor_id = @id AND status = 'Paid') AS paid
+                FROM orders WHERE vendor_id = @id", new { id });
+            var products = await c.QueryAsync(@"SELECT p.id, p.name, k.name AS category, p.price, p.stock, p.status, p.art, p.image_file
+                                                FROM products p JOIN categories k ON k.id = p.category_id WHERE p.vendor_id = @id ORDER BY p.name", new { id });
+            var orders = await c.QueryAsync<OrderService.OrderRow>(OrderService.ListSql + " WHERE o.vendor_id = @id ORDER BY o.placed_at DESC LIMIT 25", new { id });
+            var invoices = await c.QueryAsync(@"SELECT id, invoice_no, invoice_date, amount, status, submitted_at, paid_at, pay_mode, utr
+                                                FROM invoices WHERE vendor_id = @id ORDER BY submitted_at DESC LIMIT 25", new { id });
+            bool canDelete = !await c.ExecuteScalarAsync<bool>(@"SELECT EXISTS (SELECT 1 FROM orders WHERE vendor_id = @id)
+                                                                 OR EXISTS (SELECT 1 FROM invoices WHERE vendor_id = @id)
+                                                                 OR EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE p.vendor_id = @id)", new { id });
+            return Ok(new
+            {
+                success = true, vendor = v, documents = docs, docTypes = VendorController.DocTypes, stats, products,
+                orders = orders.Select(AdminView), invoices, canDelete
+            });
+        }
+
+        public class VendorEditDto
+        {
+            public string? BusinessName { get; set; } public string? OwnerName { get; set; } public string? Email { get; set; } public string? Phone { get; set; }
+            public string? Gstin { get; set; } public string? Pan { get; set; } public string? Address { get; set; } public string? City { get; set; }
+            public int PinFrom { get; set; } public int PinTo { get; set; } public string? DeliveryDays { get; set; } public string? Categories { get; set; }
+            public string? BankName { get; set; } public string? BankAccount { get; set; } public string? BankIfsc { get; set; }
+        }
+
+        private static string Field(string? v, string what, int min = 2, int max = 120)
+        {
+            string s = (v ?? "").Trim();
+            if (s.Length < min || s.Length > max) throw new StoreException($"Please enter the {what}.");
+            return s;
+        }
+
+        /// <summary>HEM corrects a shop's details (the same checks as the vendor's registration form).</summary>
+        [HttpPost("vendors/{id:int}")]
+        [AdminPerm("vendors", Perms.Edit)]
+        public async Task<IActionResult> EditVendor(int id, [FromBody] VendorEditDto m)
+        {
+            if (m == null) throw new StoreException("Invalid request.");
+            string business = Field(m.BusinessName, "shop / business name");
+            string owner = Field(m.OwnerName, "owner's name", 2, 100);
+            string email = AuthController.CleanEmail(m.Email);
+            string phone = Regex.Replace(m.Phone ?? "", @"\D", "");
+            if (phone.Length != 10) throw new StoreException("Please enter a 10-digit mobile number.");
+            string gstin = (m.Gstin ?? "").Trim().ToUpperInvariant();
+            if (!Regex.IsMatch(gstin, @"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) throw new StoreException("Please enter a valid 15-character GSTIN.");
+            string pan = (m.Pan ?? "").Trim().ToUpperInvariant();
+            if (!Regex.IsMatch(pan, @"^[A-Z]{5}\d{4}[A-Z]$")) throw new StoreException("Please enter a valid 10-character PAN.");
+            string address = Field(m.Address, "shop address", 5, 300);
+            string city = Field(m.City, "city", 2, 80);
+            if (m.PinFrom < 100000 || m.PinFrom > 999999 || m.PinTo < 100000 || m.PinTo > 999999) throw new StoreException("Please enter 6-digit PIN codes for the delivery area.");
+            if (m.PinFrom > m.PinTo) throw new StoreException("The first PIN code must not be bigger than the last one.");
+            string days = m.DeliveryDays is "1-2 days" or "3-5 days" or "5-7 days" ? m.DeliveryDays : "3-5 days";
+            string cats = Field(m.Categories, "things the shop sells", 3, 300);
+            string bankName = Field(m.BankName, "bank account name");
+            string account = Regex.Replace(m.BankAccount ?? "", @"\s", "");
+            if (!Regex.IsMatch(account, @"^\d{9,18}$")) throw new StoreException("Please enter a valid bank account number.");
+            string ifsc = (m.BankIfsc ?? "").Trim().ToUpperInvariant();
+            if (!Regex.IsMatch(ifsc, @"^[A-Z]{4}0[A-Z0-9]{6}$")) throw new StoreException("Please enter a valid IFSC code.");
+
+            await using var c = await _db.OpenAsync();
+            if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM vendors WHERE lower(email) = lower(@email) AND id <> @id)", new { email, id }))
+                throw new StoreException("Another shop already uses this email.", 409);
+            await using var tx = await c.BeginTransactionAsync();
+            var old = await c.QueryFirstOrDefaultAsync<(string BusinessName, string BankAccount, string BankIfsc)>("SELECT business_name, bank_account, bank_ifsc FROM vendors WHERE id = @id FOR UPDATE", new { id }, tx);
+            if (old.BusinessName == null) throw new StoreException("Vendor not found.", 404);
+            await c.ExecuteAsync(@"UPDATE vendors SET business_name = @business, owner_name = @owner, email = @email, phone = @phone, gstin = @gstin, pan = @pan,
+                                          address = @address, city = @city, pin_from = @PinFrom, pin_to = @PinTo, delivery_days = @days, categories = @cats,
+                                          bank_name = @bankName, bank_account = @account, bank_ifsc = @ifsc WHERE id = @id",
+                new { business, owner, email, phone, gstin, pan, address, city, m.PinFrom, m.PinTo, days, cats, bankName, account, ifsc, id }, tx);
+            bool bankChanged = old.BankAccount != account || old.BankIfsc != ifsc;
+            await LogAsync(c, "Vendor details changed", business + (bankChanged ? " · bank account changed" : ""), tx);
+            await tx.CommitAsync();
+            return Ok(new { success = true, message = "Shop details saved." + (bankChanged ? " The bank account was changed: check it before the next payment." : "") });
+        }
+
+        public class VendorDocForm { public string? Type { get; set; } public IFormFile? File { get; set; } }
+
+        /// <summary>HEM adds or replaces a shop document (for example a clearer copy sent by e-mail).</summary>
+        [HttpPost("vendors/{id:int}/documents")]
+        [AdminPerm("vendors|vendor-approval", Perms.Edit)]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> UploadVendorDocument(int id, [FromForm] VendorDocForm f)
+        {
+            string type = VendorController.DocTypes.FirstOrDefault(t => t == f?.Type) ?? throw new StoreException("Choose the document type.");
+            await using var c = await _db.OpenAsync();
+            string? name = await c.ExecuteScalarAsync<string?>("SELECT business_name FROM vendors WHERE id = @id", new { id });
+            if (name == null) throw new StoreException("Vendor not found.", 404);
+            string file = await _files.SaveAsync(f!.File, "vendor-docs", type == "Shop photo" ? FileStore.Kind.Image : FileStore.Kind.ImageOrPdf, type.ToLowerInvariant());
+            await using var tx = await c.BeginTransactionAsync();
+            var oldFiles = (await c.QueryAsync<string>("SELECT file_name FROM vendor_documents WHERE vendor_id = @id AND doc_type = @type", new { id, type }, tx)).ToList();
+            await c.ExecuteAsync("DELETE FROM vendor_documents WHERE vendor_id = @id AND doc_type = @type", new { id, type }, tx);
+            await c.ExecuteAsync("INSERT INTO vendor_documents (vendor_id, doc_type, file_name, original) VALUES (@id, @type, @file, @original)",
+                new { id, type, file, original = f.File?.FileName }, tx);
+            await LogAsync(c, "Vendor document uploaded", name + " · " + type, tx);
+            await tx.CommitAsync();
+            foreach (var o in oldFiles) _files.Delete("vendor-docs", o);
+            return Ok(new { success = true, message = type + " saved." });
+        }
+
+        /// <summary>
+        /// Deletes a shop that never took part in an order (for example a rejected or duplicate application).
+        /// A shop with orders or invoices stays for the records: pause it instead.
+        /// </summary>
+        [HttpDelete("vendors/{id:int}")]
+        [AdminPerm("vendors|vendor-approval", Perms.Delete)]
+        public async Task<IActionResult> DeleteVendor(int id)
+        {
+            await using var c = await _db.OpenAsync();
+            var v = await c.QueryFirstOrDefaultAsync<(string Name, string Status)>("SELECT business_name, status FROM vendors WHERE id = @id", new { id });
+            if (v.Name == null) throw new StoreException("Vendor not found.", 404);
+            // Approval screen rights cover applications; Vendors screen rights cover every shop.
+            if (!Access.Can("vendors", Perms.Delete) && v.Status is not ("Pending" or "Rejected"))
+                throw new StoreException("You can delete only applications (pending or rejected shops).", 403);
+            if (await c.ExecuteScalarAsync<bool>(@"SELECT EXISTS (SELECT 1 FROM orders WHERE vendor_id = @id)
+                                                   OR EXISTS (SELECT 1 FROM invoices WHERE vendor_id = @id)
+                                                   OR EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE p.vendor_id = @id)", new { id }))
+                throw new StoreException("This shop has orders or invoices, so it must stay in the records. Pause it instead.", 409);
+
+            await using var tx = await c.BeginTransactionAsync();
+            var docFiles = (await c.QueryAsync<string>("SELECT file_name FROM vendor_documents WHERE vendor_id = @id", new { id }, tx)).ToList();
+            var photos = (await c.QueryAsync<string>("SELECT image_file FROM products WHERE vendor_id = @id AND image_file IS NOT NULL", new { id }, tx)).ToList();
+            await c.ExecuteAsync(@"DELETE FROM cart_items WHERE product_id IN (SELECT id FROM products WHERE vendor_id = @id);
+                                   DELETE FROM wishlist WHERE product_id IN (SELECT id FROM products WHERE vendor_id = @id);
+                                   DELETE FROM products WHERE vendor_id = @id;
+                                   DELETE FROM vendor_documents WHERE vendor_id = @id;
+                                   DELETE FROM vendors WHERE id = @id;", new { id }, tx);
+            await LogAsync(c, "Vendor deleted", $"#{id} {v.Name} ({v.Status})", tx);
+            await tx.CommitAsync();
+            foreach (var f in docFiles) _files.Delete("vendor-docs", f);
+            foreach (var f in photos) _files.Delete("products", f);
+            return Ok(new { success = true, message = v.Name + " deleted." });
+        }
+
         // ------------------------------------------------------------------ orders
         [HttpGet("orders")]
+        [AdminPerm("verify|assign|tracking")]
         public async Task<IActionResult> Orders(string? status, string? q)
         {
             string like = "%" + (q ?? "").Trim() + "%";
@@ -318,6 +564,7 @@ namespace HemStore.Controllers
         }
 
         [HttpGet("orders/{id:int}")]
+        [AdminPerm("verify|assign|tracking")]
         public async Task<IActionResult> Order(int id)
         {
             await using var c = await _db.OpenAsync();
@@ -336,6 +583,7 @@ namespace HemStore.Controllers
         }
 
         [HttpPost("orders/{id:int}/verify")]
+        [AdminPerm("verify", Perms.Edit)]
         public async Task<IActionResult> Verify(int id)
         {
             await using var c = await _db.OpenAsync();
@@ -347,6 +595,7 @@ namespace HemStore.Controllers
 
         /// <summary>Shops that can take the order: active, serving its PIN code; best match first.</summary>
         [HttpGet("orders/{id:int}/vendors")]
+        [AdminPerm("assign")]
         public async Task<IActionResult> Candidates(int id)
         {
             await using var c = await _db.OpenAsync();
@@ -369,6 +618,7 @@ namespace HemStore.Controllers
         public class AssignDto { public int VendorId { get; set; } }
 
         [HttpPost("orders/{id:int}/assign")]
+        [AdminPerm("assign", Perms.Edit)]
         public async Task<IActionResult> Assign(int id, [FromBody] AssignDto m)
         {
             await using var c = await _db.OpenAsync();
@@ -386,6 +636,7 @@ namespace HemStore.Controllers
         public class CancelDto { public string? Reason { get; set; } }
 
         [HttpPost("orders/{id:int}/cancel")]
+        [AdminPerm("verify|tracking", Perms.Delete)]
         public async Task<IActionResult> Cancel(int id, [FromBody] CancelDto m)
         {
             await _orders.CancelAsync(id, m?.Reason ?? "", Roles.Admin, MyName);
@@ -393,6 +644,7 @@ namespace HemStore.Controllers
         }
 
         [HttpGet("orders/{id:int}/proof")]
+        [AdminPerm("verify|assign|tracking|invoices|payments")]
         public async Task<IActionResult> Proof(int id)
         {
             await using var c = await _db.OpenAsync();
@@ -403,6 +655,7 @@ namespace HemStore.Controllers
 
         // ------------------------------------------------------------------ invoices and payments
         [HttpGet("invoices")]
+        [AdminPerm("invoices|payments")]
         public async Task<IActionResult> Invoices()
         {
             await using var c = await _db.OpenAsync();
@@ -425,6 +678,7 @@ namespace HemStore.Controllers
         }
 
         [HttpGet("invoices/{id:int}/file")]
+        [AdminPerm("invoices|payments")]
         public async Task<IActionResult> InvoiceFile(int id)
         {
             await using var c = await _db.OpenAsync();
@@ -434,6 +688,7 @@ namespace HemStore.Controllers
         }
 
         [HttpPost("invoices/{id:int}/review")]
+        [AdminPerm("invoices", Perms.Edit)]
         public async Task<IActionResult> ReviewInvoice(int id, [FromBody] ReviewDto m)
         {
             if (m?.Action is not ("approve" or "reject")) throw new StoreException("Invalid action.");
@@ -453,6 +708,7 @@ namespace HemStore.Controllers
         public class PayDto { public string? Mode { get; set; } public string? Utr { get; set; } }
 
         [HttpPost("invoices/{id:int}/pay")]
+        [AdminPerm("payments", Perms.Edit)]
         public async Task<IActionResult> Pay(int id, [FromBody] PayDto m)
         {
             string mode = m?.Mode is "NEFT" or "IMPS" or "RTGS" or "UPI" ? m.Mode : "NEFT";
@@ -466,6 +722,7 @@ namespace HemStore.Controllers
 
         // ------------------------------------------------------------------ reports
         [HttpGet("reports")]
+        [AdminPerm("reports")]
         public async Task<IActionResult> Reports(int months = 6)
         {
             months = Math.Clamp(months, 1, 24);
@@ -493,49 +750,225 @@ namespace HemStore.Controllers
             return Ok(new { success = true, months = series, kpi = k, top, byCategory = byCat, bySchool, vendors, from });
         }
 
-        /// <summary>All orders of the period as a CSV file (opens in Excel).</summary>
-        [HttpGet("reports/orders.csv")]
-        public async Task<IActionResult> OrdersCsv(int months = 6)
+        // ------------------------------------------------------------------ reports (tables and Excel)
+        private bool CanSee(ReportService.Report r) => Access.Can("reports", Perms.View) || Access.CanAny(r.Module, Perms.View);
+        private bool CanExport(ReportService.Report r) => Access.Can("reports", Perms.Export) || Access.CanAny(r.Module, Perms.Export);
+
+        /// <summary>The reports this admin can open.</summary>
+        [HttpGet("reports/list")]
+        public IActionResult ReportList() => Ok(new
         {
-            months = Math.Clamp(months, 1, 24);
-            await using var c = await _db.OpenAsync();
-            var rows = await c.QueryAsync<OrderService.OrderRow>(OrderService.ListSql + " WHERE o.placed_at >= date_trunc('month', now()) - (@back || ' months')::interval ORDER BY o.placed_at",
-                new { back = (months - 1).ToString() });
-            static string Q(object? v) { string s = Convert.ToString(v, CultureInfo.InvariantCulture) ?? ""; if (s.Length > 0 && "=+-@".Contains(s[0])) s = "'" + s; return "\"" + s.Replace("\"", "\"\"") + "\""; }
-            var sb = new StringBuilder("﻿Order,Placed,Student,Class,School,Items,Amount (Rs),Status,Vendor,PIN,Delivered,Invoice\r\n");
-            foreach (var o in rows)
-                sb.Append(string.Join(",", Q(o.OrderNo), Q(o.PlacedAt.ToString("dd-MM-yyyy HH:mm")), Q(o.StudentName), Q(o.StudentClass), Q(o.School), Q(o.Items),
-                    Q(o.Amount), Q(o.Status), Q(o.VendorName), Q(o.Pincode), Q(o.DeliveredAt?.ToString("dd-MM-yyyy")), Q(o.InvoiceNo))).Append("\r\n");
-            return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"HEM-Store-orders-{DateTime.Now:yyyyMMdd}.csv");
+            success = true,
+            reports = ReportService.All.Where(CanSee).Select(r => new { r.Key, r.Title, r.Group, r.About, r.UsesDates, export = CanExport(r) })
+        });
+
+        private static (DateTime From, DateTime To) Period(string? from, string? to)
+        {
+            var today = ExcelWriter.ShowTime(DateTime.UtcNow).Date;   // today in India
+            DateTime f = DateTime.TryParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var a) ? a : new DateTime(today.Year, today.Month, 1);
+            DateTime t = DateTime.TryParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var b) ? b : today;
+            if (f > t) (f, t) = (t, f);
+            if (f < new DateTime(2020, 1, 1)) f = new DateTime(2020, 1, 1);
+            if ((t - f).TotalDays > 3660) f = t.AddDays(-3660);
+            return (f, t);
         }
 
-        // ------------------------------------------------------------------ admins
+        private ReportService.Report FindReport(string key, bool export)
+        {
+            var r = ReportService.Find(key) ?? throw new StoreException("Report not found.", 404);
+            if (!CanSee(r)) throw new StoreException("You do not have permission to view this report.", 403);
+            if (export && !CanExport(r)) throw new StoreException("You do not have permission to export this report.", 403);
+            return r;
+        }
+
+        [HttpGet("reports/run/{key}")]
+        public async Task<IActionResult> RunReport(string key, string? from, string? to)
+        {
+            var r = FindReport(key, false);
+            var (f, t) = Period(from, to);
+            var res = await _reports.RunAsync(r, f, t);
+            return Ok(new
+            {
+                success = true, r.Key, r.Title, r.About, r.UsesDates, from = f.ToString("yyyy-MM-dd"), to = t.ToString("yyyy-MM-dd"), export = CanExport(r),
+                columns = r.Cols.Select(x => new { x.Field, x.Header, type = ReportService.TypeName(x.Type) }),
+                rows = res.Rows,
+                totals = res.Totals, cut = res.Cut
+            });
+        }
+
+        /// <summary>The same report as an Excel file (.xlsx).</summary>
+        [HttpGet("reports/run/{key}/excel")]
+        public async Task<IActionResult> ReportExcel(string key, string? from, string? to)
+        {
+            var r = FindReport(key, true);
+            var (f, t) = Period(from, to);
+            var res = await _reports.RunAsync(r, f, t);
+            var notes = new List<string>();
+            if (r.UsesDates) notes.Add($"Period: {f:dd-MM-yyyy} to {t:dd-MM-yyyy}");
+            else notes.Add("As of " + ExcelWriter.ShowTime(DateTime.UtcNow).ToString("dd-MM-yyyy"));
+            notes.Add($"Downloaded by {MyName} on {ExcelWriter.ShowTime(DateTime.UtcNow):dd-MM-yyyy HH:mm} · {res.Rows.Count} rows" + (res.Cut ? $" (first {ReportService.MaxRows} only)" : ""));
+            byte[] file = ExcelWriter.Build(r.Title, "HEM-Store · " + r.Title, notes, r.Cols.Select(x => new ExcelWriter.Col(x.Header, x.Type, x.Width)).ToList(), res.Rows, res.Totals);
+            await using (var c = await _db.OpenAsync()) await LogAsync(c, "Report downloaded", r.Title + (r.UsesDates ? $" · {f:dd-MM-yyyy} to {t:dd-MM-yyyy}" : ""));
+            string name = $"HEM-Store-{r.Key}-{(r.UsesDates ? f.ToString("yyyyMMdd") + "-" + t.ToString("yyyyMMdd") : DateTime.Now.ToString("yyyyMMdd"))}.xlsx";
+            return File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
+        }
+        // ------------------------------------------------------------------ admins and their access
         [HttpGet("admins")]
+        [AdminPerm("admins")]
         public async Task<IActionResult> Admins()
         {
             await using var c = await _db.OpenAsync();
-            var list = await c.QueryAsync("SELECT id, name, email, is_active, created_at, last_login_at FROM admins ORDER BY name");
-            return Ok(new { success = true, admins = list, meId = Me.Id(User) });
+            var list = (await c.QueryAsync<AdminRow>(@"SELECT id, name, email, phone, is_active, is_super, permissions::text AS permissions, created_at, created_by,
+                                                              last_login_at, updated_at, updated_by, (locked_until > now()) AS locked
+                                                       FROM admins ORDER BY is_super DESC, name")).ToList();
+            var log = await c.QueryAsync("SELECT admin_name, action, detail, at FROM admin_log ORDER BY at DESC, id DESC LIMIT 60");
+            return Ok(new
+            {
+                success = true, meId = Me.Id(User), meSuper = Access.IsSuper, myRights = Access.Effective,
+                admins = list.Select(a => new
+                {
+                    a.Id, a.Name, a.Email, a.Phone, a.IsActive, a.IsSuper, a.CreatedAt, a.CreatedBy, a.LastLoginAt, a.UpdatedAt, a.UpdatedBy, a.Locked,
+                    rights = a.IsSuper ? Perms.Everything() : Perms.Parse(a.Permissions)
+                }),
+                modules = Perms.Modules.Select(m => new { m.Key, m.Name, m.Group, m.Actions, m.Hint }),
+                log
+            });
         }
 
-        public class AdminDto { public string? Name { get; set; } public string? Email { get; set; } public string? Password { get; set; } }
+        private class AdminRow
+        {
+            public int Id { get; set; } public string Name { get; set; } = ""; public string Email { get; set; } = ""; public string? Phone { get; set; }
+            public bool IsActive { get; set; } public bool IsSuper { get; set; } public string? Permissions { get; set; }
+            public DateTime CreatedAt { get; set; } public string? CreatedBy { get; set; } public DateTime? LastLoginAt { get; set; }
+            public DateTime? UpdatedAt { get; set; } public string? UpdatedBy { get; set; } public bool? Locked { get; set; }
+        }
+
+        public class AdminDto
+        {
+            public string? Name { get; set; } public string? Email { get; set; } public string? Phone { get; set; } public string? Password { get; set; }
+            public bool IsSuper { get; set; } public bool Active { get; set; } = true;
+            public Dictionary<string, List<string>>? Rights { get; set; }
+        }
+
+        /// <summary>Checks the name, email and phone, and that I may give these rights (only what I have myself).</summary>
+        private (string Name, string Email, string? Phone, Dictionary<string, List<string>> Rights) CheckAdmin(AdminDto? m)
+        {
+            if (m == null) throw new StoreException("Invalid request.");
+            string name = (m.Name ?? "").Trim();
+            if (name.Length < 2 || name.Length > 100) throw new StoreException("Please enter the name.");
+            string email = AuthController.CleanEmail(m.Email);
+            string? phone = Regex.Replace(m.Phone ?? "", @"\D", "");
+            if (phone.Length == 0) phone = null;
+            else if (phone.Length != 10) throw new StoreException("Please enter a 10-digit mobile number, or leave it empty.");
+            var rights = m.IsSuper ? new Dictionary<string, List<string>>() : Perms.Clean(m.Rights);
+            if (!m.IsSuper && rights.Count == 0) throw new StoreException("Tick at least one screen this admin can open.");
+            if (!Access.IsSuper)
+            {
+                if (m.IsSuper) throw new StoreException("Only a full-access admin can give full access.", 403);
+                foreach (var (mod, acts) in rights)
+                    foreach (var act in acts)
+                        if (!Access.Can(mod, act))
+                            throw new StoreException($"You can give only the access you have yourself ({Perms.Find(mod)?.Name}: {act}).", 403);
+            }
+            return (name, email, phone, rights);
+        }
+
+        private static string RightsText(bool isSuper, Dictionary<string, List<string>> rights) =>
+            isSuper ? "full access" : string.Join("; ", rights.Select(r => (Perms.Find(r.Key)?.Name ?? r.Key) + ": " + string.Join(", ", r.Value)));
 
         [HttpPost("admins")]
+        [AdminPerm("admins", Perms.Add)]
         public async Task<IActionResult> AddAdmin([FromBody] AdminDto m)
         {
-            string name = (m?.Name ?? "").Trim();
-            if (name.Length < 2 || name.Length > 100) throw new StoreException("Please enter the name.");
-            string email = AuthController.CleanEmail(m?.Email);
-            AuthController.CheckPassword(m?.Password ?? "");
+            var (name, email, phone, rights) = CheckAdmin(m);
+            AuthController.CheckPassword(m.Password ?? "");
             await using var c = await _db.OpenAsync();
             if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM admins WHERE lower(email) = lower(@email))", new { email }))
                 throw new StoreException("An admin with this email already exists.", 409);
-            await c.ExecuteAsync("INSERT INTO admins (name, email, password_hash) VALUES (@name, @email, @hash)", new { name, email, hash = AuthController.Hash(m!.Password!) });
+            await using var tx = await c.BeginTransactionAsync();
+            await c.ExecuteAsync(@"INSERT INTO admins (name, email, phone, password_hash, is_super, permissions, is_active, created_by)
+                                   VALUES (@name, @email, @phone, @hash, @IsSuper, @perm::jsonb, @Active, @by)",
+                new { name, email, phone, hash = AuthController.Hash(m.Password!), m.IsSuper, perm = Perms.ToJson(rights), m.Active, by = MyName }, tx);
+            await LogAsync(c, "Admin added", $"{name} ({email}) · {RightsText(m.IsSuper, rights)}", tx);
+            await tx.CommitAsync();
             return Ok(new { success = true, message = $"Admin account created for {name}." });
+        }
+
+        /// <summary>Changes an admin's details, access, active state and (optionally) sets a new password.</summary>
+        [HttpPost("admins/{id:int}")]
+        [AdminPerm("admins", Perms.Edit)]
+        public async Task<IActionResult> EditAdmin(int id, [FromBody] AdminDto m)
+        {
+            bool self = id == Me.Id(User);
+            await using var c = await _db.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            var cur = await c.QueryFirstOrDefaultAsync<AdminRow>("SELECT id, name, email, is_active, is_super, permissions::text AS permissions FROM admins WHERE id = @id FOR UPDATE", new { id }, tx);
+            if (cur == null) throw new StoreException("Admin not found.", 404);
+            if (cur.IsSuper && !Access.IsSuper) throw new StoreException("Only a full-access admin can change a full-access admin.", 403);
+            if (self)
+            {
+                // My own access stays as it is: another admin has to change it.
+                m.IsSuper = cur.IsSuper;
+                m.Rights = Perms.Parse(cur.Permissions);
+                m.Active = true;
+            }
+            var (name, email, phone, rights) = self ? (CheckAdminSelf(m)) : CheckAdmin(m);
+            if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM admins WHERE lower(email) = lower(@email) AND id <> @id)", new { email, id }, tx))
+                throw new StoreException("Another admin already uses this email.", 409);
+            if (cur.IsSuper && cur.IsActive && (!m.IsSuper || !m.Active) &&
+                !await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM admins WHERE is_super AND is_active AND id <> @id)", new { id }, tx))
+                throw new StoreException("There must be at least one active full-access admin.");
+            string? hash = null;
+            if (!string.IsNullOrEmpty(m.Password))
+            {
+                AuthController.CheckPassword(m.Password);
+                hash = AuthController.Hash(m.Password);
+            }
+            await c.ExecuteAsync(@"UPDATE admins SET name = @name, email = @email, phone = @phone, is_super = @IsSuper, permissions = @perm::jsonb, is_active = @Active,
+                                          password_hash = coalesce(@hash, password_hash),
+                                          failed_logins = CASE WHEN @hash IS NULL THEN failed_logins ELSE 0 END,
+                                          locked_until = CASE WHEN @hash IS NULL THEN locked_until ELSE NULL END,
+                                          updated_at = now(), updated_by = @by WHERE id = @id",
+                new { name, email, phone, m.IsSuper, perm = Perms.ToJson(rights), m.Active, hash, by = MyName, id }, tx);
+            await LogAsync(c, "Admin changed", $"{name} ({email}) · {RightsText(m.IsSuper, rights)}" + (m.Active ? "" : " · switched off") + (hash != null ? " · new password set" : ""), tx);
+            await tx.CommitAsync();
+            _access.Forget(id);
+            return Ok(new { success = true, message = "Admin saved." + (hash != null ? " Give them the new password." : "") });
+        }
+
+        private (string Name, string Email, string? Phone, Dictionary<string, List<string>> Rights) CheckAdminSelf(AdminDto m)
+        {
+            string name = (m.Name ?? "").Trim();
+            if (name.Length < 2 || name.Length > 100) throw new StoreException("Please enter the name.");
+            string email = AuthController.CleanEmail(m.Email);
+            string? phone = Regex.Replace(m.Phone ?? "", @"\D", "");
+            if (phone.Length == 0) phone = null;
+            else if (phone.Length != 10) throw new StoreException("Please enter a 10-digit mobile number, or leave it empty.");
+            return (name, email, phone, m.IsSuper ? new() : Perms.Clean(m.Rights));
+        }
+
+        [HttpDelete("admins/{id:int}")]
+        [AdminPerm("admins", Perms.Delete)]
+        public async Task<IActionResult> DeleteAdmin(int id)
+        {
+            if (id == Me.Id(User)) throw new StoreException("You cannot delete your own account.");
+            await using var c = await _db.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            var a = await c.QueryFirstOrDefaultAsync<AdminRow>("SELECT id, name, email, is_active, is_super FROM admins WHERE id = @id FOR UPDATE", new { id }, tx);
+            if (a == null) throw new StoreException("Admin not found.", 404);
+            if (a.IsSuper && !Access.IsSuper) throw new StoreException("Only a full-access admin can delete a full-access admin.", 403);
+            if (a.IsSuper && !await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM admins WHERE is_super AND is_active AND id <> @id)", new { id }, tx))
+                throw new StoreException("There must be at least one active full-access admin.");
+            await c.ExecuteAsync("DELETE FROM admins WHERE id = @id", new { id }, tx);
+            await LogAsync(c, "Admin deleted", $"{a.Name} ({a.Email})", tx);
+            await tx.CommitAsync();
+            _access.Forget(id);
+            return Ok(new { success = true, message = a.Name + " deleted. They can no longer log in." });
         }
 
         public class PasswordDto { public string? Current { get; set; } public string? New { get; set; } }
 
+        /// <summary>Every admin can change their own password (no special right needed).</summary>
         [HttpPost("admins/me/password")]
         public async Task<IActionResult> ChangePassword([FromBody] PasswordDto m)
         {
@@ -548,13 +981,19 @@ namespace HemStore.Controllers
         }
 
         [HttpPost("admins/{id:int}/active")]
+        [AdminPerm("admins", Perms.Edit)]
         public async Task<IActionResult> ToggleAdmin(int id, [FromBody] SettingsActiveDto m)
         {
             if (id == Me.Id(User)) throw new StoreException("You cannot switch off your own account.");
             await using var c = await _db.OpenAsync();
-            if (m?.Active != true && await c.ExecuteScalarAsync<int>("SELECT count(*) FROM admins WHERE is_active AND id <> @id", new { id }) == 0)
-                throw new StoreException("There must be at least one active admin.");
-            await c.ExecuteAsync("UPDATE admins SET is_active = @a WHERE id = @id", new { id, a = m?.Active == true });
+            var a = await c.QueryFirstOrDefaultAsync<AdminRow>("SELECT id, name, is_active, is_super FROM admins WHERE id = @id", new { id });
+            if (a == null) throw new StoreException("Admin not found.", 404);
+            if (a.IsSuper && !Access.IsSuper) throw new StoreException("Only a full-access admin can change a full-access admin.", 403);
+            if (m?.Active != true && a.IsSuper && !await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM admins WHERE is_super AND is_active AND id <> @id)", new { id }))
+                throw new StoreException("There must be at least one active full-access admin.");
+            await c.ExecuteAsync("UPDATE admins SET is_active = @a, updated_at = now(), updated_by = @by WHERE id = @id", new { id, a = m?.Active == true, by = MyName });
+            await LogAsync(c, m?.Active == true ? "Admin switched on" : "Admin switched off", a.Name);
+            _access.Forget(id);
             return Ok(new { success = true, message = m?.Active == true ? "Admin can log in again." : "Admin can no longer log in." });
         }
 

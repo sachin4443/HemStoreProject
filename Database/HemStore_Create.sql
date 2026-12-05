@@ -4,8 +4,8 @@
 -- 1. Create an empty database named HemStore (pgAdmin: Databases > Create).
 -- 2. Open this file in that database's Query Tool and run it (F5).
 --
--- Safe to run again: tables, indexes and starter rows are only added when
--- missing. Nothing is ever dropped, changed or deleted by this script.
+-- Safe to run again: tables, columns, indexes and starter rows are only added
+-- when missing. No data is ever dropped or deleted by this script.
 --
 -- Students are NOT stored here as accounts: they log in with their HEM Virtues
 -- ID, and their points come from HEM Virtues. This database keeps only what
@@ -286,6 +286,31 @@ CREATE TABLE IF NOT EXISTS invoices
 CREATE UNIQUE INDEX IF NOT EXISTS ux_invoices_vendor_no ON invoices (vendor_id, lower(invoice_no));
 CREATE INDEX IF NOT EXISTS ix_invoices_status ON invoices (status, submitted_at DESC);
 
+-- ---------------------------------------------------------------- admin access rights
+-- is_super = full access to every screen. permissions = what a normal admin may do, per screen:
+--   {"vendors": ["view", "edit"], "reports": ["view", "export"], ...}
+-- Admins that existed before access rights were added keep full access (the column is added with
+-- default true, then new admins default to false; the first admin is always created with full access).
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS is_super boolean NOT NULL DEFAULT true;
+ALTER TABLE admins ALTER COLUMN is_super SET DEFAULT false;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS permissions jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS created_by text;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS updated_by text;
+
+-- What admins changed or deleted (admins, vendors, products, categories).
+CREATE TABLE IF NOT EXISTS admin_log
+(
+    id          bigserial PRIMARY KEY,
+    admin_id    int,
+    admin_name  text,
+    action      text NOT NULL,
+    detail      text,
+    at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_admin_log_at ON admin_log (at DESC);
+
 -- ---------------------------------------------------------------- starter rows
 INSERT INTO settings (key, value) VALUES
     ('point_value',          '0.50'),   -- shopping money (Rs) for 1 point
@@ -309,4 +334,4 @@ COMMIT;
 -- Check: every line should say OK
 SELECT t AS table_name, CASE WHEN to_regclass('public.' || t) IS NOT NULL THEN 'OK' ELSE 'MISSING' END AS status
 FROM unnest(ARRAY['settings', 'admins', 'vendors', 'vendor_documents', 'students', 'sso_tickets_used', 'categories',
-                  'products', 'wishlist', 'cart_items', 'orders', 'order_items', 'order_events', 'wallet_ledger', 'invoices']) AS t;
+                  'products', 'wishlist', 'cart_items', 'orders', 'order_items', 'order_events', 'wallet_ledger', 'invoices', 'admin_log']) AS t;

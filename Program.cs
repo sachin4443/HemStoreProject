@@ -41,6 +41,8 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<FileStore>();
+builder.Services.AddSingleton<AdminAccessService>();
+builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddHttpClient<HemVirtuesClient>(c => c.Timeout = TimeSpan.FromSeconds(15));

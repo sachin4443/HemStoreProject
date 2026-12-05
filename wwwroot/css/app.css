@@ -111,3 +111,34 @@ details summary { cursor: pointer; padding: 6px 0; }
   .tabbar .badge { position: absolute; top: 0; right: 18%; background: var(--magenta); color: #fff; font-size: .62rem; font-weight: 900; min-width: 17px; height: 17px; border-radius: 9px; display: grid; place-items: center; }
   .wallet-pill { white-space: nowrap; }
 }
+
+/* ---------------- admin: vendor documents ---------------- */
+.doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.doc-tile { border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--card); min-width: 0; }
+.doc-tile.missing { border-style: dashed; border-color: var(--red); background: var(--red-soft); }
+.doc-pic { height: 130px; border-radius: 10px; overflow: hidden; background: var(--bg); display: grid; place-items: center; color: var(--faint); }
+.doc-pic a { display: grid; place-items: center; width: 100%; height: 100%; text-decoration: none; }
+.doc-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.doc-pic .pdf { color: #A62525; gap: 4px; font-weight: 900; }
+.doc-pic .pdf .ico { width: 40px; height: 40px; }
+.doc-tile .small { overflow-wrap: anywhere; }
+label.btn { cursor: pointer; }
+
+/* ---------------- admin: reports ---------------- */
+.report-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.report-lib .card { box-shadow: none; }
+.report-lib h3 { display: flex; gap: 8px; align-items: center; }
+.report-link { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--ink); }
+.report-link:hover { background: var(--plum-soft); border-color: var(--plum-soft); }
+.t.report td, .t.report th { white-space: nowrap; }
+.t.report tfoot td { background: var(--plum-soft); border-top: 2px solid var(--plum-2); }
+
+/* ---------------- admin: access rights ---------------- */
+.tag-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px 7px; font-size: .74rem; font-weight: 800; white-space: nowrap; }
+.tag i { font-style: normal; color: var(--plum); margin-left: 2px; }
+.t.perm td.c, .t.perm th.c { text-align: center; width: 92px; }
+.t.perm input[type=checkbox] { width: 20px; height: 20px; cursor: pointer; accent-color: var(--plum); }
+.t.perm input[type=checkbox]:disabled { cursor: not-allowed; opacity: .4; }
+.t.perm tr.grp-row td { background: var(--bg); font-size: .72rem; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 8px; padding-bottom: 8px; }
+.perm-wrap.off { opacity: .45; pointer-events: none; }
