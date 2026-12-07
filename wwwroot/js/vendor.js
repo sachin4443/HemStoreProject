@@ -41,7 +41,7 @@ function kpi(ic, color, value, label, note) {
   return '<div class="kpi"><div class="top"><span>' + label + '</span><span class="ic ' + color + '">' + I(ic) + '</span></div><b class="num">' + value + '</b>' + (note ? '<span class="delta">' + note + '</span>' : '') + '</div>';
 }
 function cellProd(p) {
-  return '<div class="cell-prod"><div class="pic">' + pic(p.imageUrl || (p.image_file ? '/media/products/' + p.image_file : null), p.art, p.name) + '</div><div><b>' + esc(p.name) + '</b><div class="muted tiny">#' + p.id + (p.category ? ' · ' + esc(p.category) : '') + '</div></div></div>';
+  return '<div class="cell-prod"><div class="pic">' + pic(p.imageUrl || (p.image_file ? '/media/products/' + p.image_file : null), p.art, p.name) + '</div><div><b>' + esc(p.name) + '</b><div class="muted tiny">' + esc(p.category || '') + '</div></div></div>';
 }
 function timeline(events) {
   return '<ol class="timeline" style="margin-top:12px">' + events.slice().reverse().map(function (h) {
@@ -58,11 +58,11 @@ VIEWS['v-dash'] = vendorDash(function (arg, q, d) {
   var k = d.kpi, me = d.me;
   var banner = k.new_orders ? '<div class="card row between" style="border:2px solid var(--blue);background:var(--blue-soft)"><div class="row" style="flex-wrap:nowrap"><span class="ic blue" style="width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:#fff">' + I('bell') + '</span><div><b>' + k.new_orders + ' new order' + (k.new_orders > 1 ? 's' : '') + ' assigned to you</b><div class="small muted">Accept within 4 hours, or HEM gives it to another shop.</div></div></div><a class="btn blue" href="#v-orders">Open orders ' + I('arrow') + '</a></div>' : '';
   var hour = new Date().getHours(), hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  return workShell('v', 'v-dash', hello + ', ' + esc(String(me.owner_name || '').split(' ')[0]), esc(me.business_name) + ' · delivers to PIN ' + me.pin_from + ' – ' + me.pin_to, banner +
+  return workShell('v', 'v-dash', hello + ', ' + esc(String(me.owner_name || '').split(' ')[0]), esc(me.business_name) + ' · Vendor code <b class="vcode">' + esc(me.vendor_code) + '</b> · delivers to PIN ' + me.pin_from + ' – ' + me.pin_to, banner +
     '<div class="kpis">' + kpi('box', 'blue', k.new_orders, 'New orders') + kpi('truck', 'orange', k.to_deliver, 'To deliver') + kpi('check', 'green', k.delivered_month, 'Delivered this month', k.delivered_all + ' in all') + kpi('rupee', 'sun', rs(d.paymentDue), 'Payment due') + '</div>' +
     '<div class="cols"><div class="card"><div class="card-head"><h3>Recent orders</h3><a class="btn sm line" href="#v-orders">All orders</a></div>' +
-      (d.recent.length ? '<div class="table-wrap"><table class="t"><thead><tr><th>Order</th><th>Student</th><th>Item</th><th>PIN</th><th>Status</th></tr></thead><tbody>' +
-      d.recent.map(function (r) { return '<tr><td><a href="#v-order/' + r.id + '"><b>' + esc(r.orderNo) + '</b></a><div class="tiny muted">' + when(r.placedAt) + '</div></td><td>' + esc(r.studentName) + '</td><td class="small">' + esc(r.items) + '</td><td>' + esc(r.pincode) + '</td><td>' + statusPill(r.status) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      (d.recent.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Order</th><th>Student</th><th>Item</th><th>PIN</th><th>Status</th></tr></thead><tbody>' +
+      d.recent.map(function (r, srI) { return '<tr><td class="sr num">' + (srI + 1) + '</td><td><a href="#v-order/' + r.id + '"><b>' + esc(r.orderNo) + '</b></a><div class="tiny muted">' + when(r.placedAt) + '</div></td><td>' + esc(r.studentName) + '</td><td class="small">' + esc(r.items) + '</td><td>' + esc(r.pincode) + '</td><td>' + statusPill(r.status) + '</td></tr>'; }).join('') + '</tbody></table></div>'
       : '<div class="empty">' + I('box') + '<b>No orders yet</b><span>HEM gives you orders from students in your PIN range.</span></div>') + '</div>' +
     '<div class="stack"><div class="card"><h3>Orders this week</h3>' + barChart(d.week.map(function (w) { return w.day; }), [{ name: 'Orders', color: '#1F6FE0', values: d.week.map(function (w) { return w.orders; }) }]) + '</div>' +
       '<div class="card small"><h3>Payments go to</h3><dl class="kv" style="margin-top:8px"><dt>Account</dt><dd>' + esc(me.bank_name) + ' •••• ' + esc(me.account_last4) + '</dd><dt>IFSC</dt><dd>' + esc(me.bank_ifsc) + '</dd></dl></div></div></div>');
@@ -74,10 +74,10 @@ VIEWS['v-products'] = function () {
     var j = r[0]; S.vProducts = j; S.vCounts = { newOrders: r[1].kpi.new_orders, toInvoice: r[1].kpi.to_invoice };
     var pvv = j.pointValue;
     return workShell('v', 'v-products', 'My products', j.products.length + ' products · students see the price in ₹ and in points (1 point = ' + rs(pvv) + ')',
-      (j.products.length ? '<div class="table-wrap"><table class="t"><thead><tr><th>Product</th><th class="r">Price</th><th class="r">Points</th><th class="r">Stock</th><th class="r">Sold</th><th>Status</th><th></th></tr></thead><tbody>' +
-      j.products.map(function (p) {
+      (j.products.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Product</th><th class="r">Price</th><th class="r">Points</th><th class="r">Stock</th><th class="r">Sold</th><th>Status</th><th></th></tr></thead><tbody>' +
+      j.products.map(function (p, srI) {
         var st = p.status === 'Live' && p.stock < 10 ? '<span class="pill orange">Low stock</span>' : p.status === 'Pending' ? '<span class="pill sun">Waiting for HEM approval</span>' : statusPill(p.status);
-        return '<tr><td>' + cellProd(p) + (p.status === 'Rejected' && p.review_note ? '<div class="tiny" style="color:var(--red)">HEM: ' + esc(p.review_note) + '</div>' : '') + '</td><td class="r num"><b>' + rs(p.price) + '</b></td><td class="r num">' + Math.ceil(p.price / pvv - 1e-9) + '</td><td class="r num">' + p.stock + '</td><td class="r num">' + p.sold + '</td><td>' + st + '</td><td class="r"><a class="btn sm line" href="#v-product-edit/' + p.id + '">' + I('edit') + ' Edit</a></td></tr>';
+        return '<tr><td class="sr num">' + (srI + 1) + '</td><td>' + cellProd(p) + (p.status === 'Rejected' && p.review_note ? '<div class="tiny" style="color:var(--red)">HEM: ' + esc(p.review_note) + '</div>' : '') + '</td><td class="r num"><b>' + rs(p.price) + '</b></td><td class="r num">' + Math.ceil(p.price / pvv - 1e-9) + '</td><td class="r num">' + p.stock + '</td><td class="r num">' + p.sold + '</td><td>' + st + '</td><td class="r"><a class="btn sm line" href="#v-product-edit/' + p.id + '">' + I('edit') + ' Edit</a></td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="card empty">' + I('bag') + '<b>No products yet</b><span>Add your first product. HEM checks it before students can see it.</span><a class="btn blue" href="#v-product-edit">' + I('plus') + ' Add product</a></div>'),
       '<a class="btn blue" href="#v-product-edit">' + I('plus') + ' Add product</a>');
   });
@@ -96,7 +96,7 @@ function productForm(p, cats, pointValue, opts) {
     '<div class="field"><label for="pArt">Drawing when there is no photo</label><select class="input" id="pArt">' + ART_NAMES.map(function (a) { return '<option' + (a === p.art ? ' selected' : '') + '>' + a + '</option>'; }).join('') + '</select></div></div>' +
     '<div class="grid2"><div class="field"><label for="pCat">Category</label><select class="input" id="pCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.category_id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
     '<div class="field"><label for="pAge">Age group</label><select class="input" id="pAge">' + ['All', '3+', '4+', '5+', '6+', '7+', '8+', '10+', '12+'].map(function (a) { return '<option' + (a === p.age_group ? ' selected' : '') + '>' + a + '</option>'; }).join('') + '</select></div></div>' +
-    (opts.vendors ? '<div class="field"><label for="pVendor">Supplied by</label><select class="input" id="pVendor"><option value="">HEM (no vendor)</option>' + opts.vendors.map(function (v) { return '<option value="' + v.id + '"' + (v.id === p.vendor_id ? ' selected' : '') + '>' + esc(v.business_name) + '</option>'; }).join('') + '</select></div>' : '') +
+    (opts.vendors ? '<div class="field"><label for="pVendor">Supplied by</label><select class="input" id="pVendor"><option value="">HEM (no vendor)</option>' + opts.vendors.map(function (v) { return '<option value="' + v.id + '"' + (v.id === p.vendor_id ? ' selected' : '') + '>' + esc(v.vendor_code + ' · ' + v.business_name) + '</option>'; }).join('') + '</select></div>' : '') +
     '<div class="grid3"><div class="field"><label for="pMrp">MRP (₹)</label><input class="input" id="pMrp" inputmode="decimal" value="' + esc(p.mrp == null ? '' : p.mrp) + '"></div>' +
     '<div class="field"><label for="pPrice">HEM price (₹)</label><input class="input" id="pPrice" inputmode="decimal" value="' + esc(p.price) + '" data-points="' + pointValue + '" required></div>' +
     '<div class="field"><label>Points (auto)</label><div class="input" style="background:var(--sun-soft);font-weight:900" id="pPts">' + (p.price ? Math.ceil(p.price / pointValue - 1e-9) : 0) + ' points</div></div></div>' +
@@ -153,9 +153,9 @@ VIEWS['v-orders'] = vendorDash(function (arg, q) {
         var n = j.orders.filter(function (o) { return !groups[t] || groups[t].indexOf(o.status) >= 0; }).length;
         return '<button class="chip' + (tab === t ? ' on' : '') + '" data-act="vTab" data-id="' + t + '">' + (t === 'Open' ? 'In progress' : t) + ' <span class="pill gray">' + n + '</span></button>';
       }).join('') + '</div>' +
-      (rows.length ? '<div class="table-wrap"><table class="t"><thead><tr><th>Order</th><th>Student & school</th><th>Items</th><th>PIN</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead><tbody>' +
-      rows.map(function (r) {
-        return '<tr class="' + (r.status === 'Assigned' ? 'hl' : '') + '"><td><b>' + esc(r.orderNo) + '</b><div class="tiny muted">' + when(r.placedAt) + '</div></td><td><b>' + esc(r.studentName) + '</b><div class="tiny muted">' + esc(r.school || '') + '</div></td><td class="small">' + esc(r.items) + '</td><td>' + esc(r.pincode) + '</td><td class="r num">' + rs(r.amount) + '</td><td>' + statusPill(r.status) + '</td>' +
+      (rows.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Order</th><th>Student & school</th><th>Items</th><th>PIN</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead><tbody>' +
+      rows.map(function (r, srI) {
+        return '<tr class="' + (r.status === 'Assigned' ? 'hl' : '') + '"><td class="sr num">' + (srI + 1) + '</td><td><b>' + esc(r.orderNo) + '</b><div class="tiny muted">' + when(r.placedAt) + '</div></td><td><b>' + esc(r.studentName) + '</b><div class="tiny muted">' + esc(r.school || '') + '</div></td><td class="small">' + esc(r.items) + '</td><td>' + esc(r.pincode) + '</td><td class="r num">' + rs(r.amount) + '</td><td>' + statusPill(r.status) + '</td>' +
           '<td class="r"><a class="btn sm ' + (r.status === 'Assigned' ? 'blue' : 'line') + '" href="#v-order/' + r.id + '">Open</a></td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="card empty">' + I('box') + '<b>No orders here</b><span>New orders appear here when HEM assigns them to your shop.</span></div>'));
   });
@@ -222,16 +222,16 @@ ACT.vProof = function (btn, id) {
 /* ---------------- invoices and payments ---------------- */
 VIEWS['v-invoice'] = vendorDash(function () {
   return api('GET', '/api/vendor/invoices').then(function (j) {
-    S.vInvoice = j;
-    var list = j.ready.length ? '<div class="table-wrap"><table class="t"><thead><tr><th><input type="checkbox" id="invAll" checked aria-label="Choose all" style="width:18px;height:18px;accent-color:var(--blue)"></th><th>Order</th><th>Delivered</th><th>Proof</th><th class="r">Amount</th></tr></thead><tbody>' +
-      j.ready.map(function (o) {
-        return '<tr><td><input type="checkbox" class="inv-pick" value="' + o.id + '" data-amount="' + o.amount + '" checked aria-label="Include ' + esc(o.orderNo) + '" style="width:18px;height:18px;accent-color:var(--blue)"></td><td><b>' + esc(o.orderNo) + '</b><div class="tiny muted">' + esc(o.items) + '</div></td><td>' + when(o.deliveredAt) + '</td><td><span class="pill green">' + I('check') + ' Photo + code</span></td><td class="r num">' + rs(o.amount) + '</td></tr>';
+    S.vInvoice = j; S.invFile = null;
+    var list = j.ready.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th><input type="checkbox" id="invAll" checked aria-label="Choose all" style="width:18px;height:18px;accent-color:var(--blue)"></th><th>Order</th><th>Delivered</th><th>Proof</th><th class="r">Amount</th></tr></thead><tbody>' +
+      j.ready.map(function (o, srI) {
+        return '<tr><td class="sr num">' + (srI + 1) + '</td><td><input type="checkbox" class="inv-pick" value="' + o.id + '" data-amount="' + o.amount + '" checked aria-label="Include ' + esc(o.orderNo) + '" style="width:18px;height:18px;accent-color:var(--blue)"></td><td><b>' + esc(o.orderNo) + '</b><div class="tiny muted">' + esc(o.items) + '</div></td><td>' + when(o.deliveredAt) + '</td><td><span class="pill green">' + I('check') + ' Photo + code</span></td><td class="r num">' + rs(o.amount) + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="card empty">' + I('file') + '<b>No delivered order waiting for an invoice</b><span>After you deliver an order with proof, you can bill HEM for it here.</span></div>';
     var total = j.ready.reduce(function (s, o) { return s + Number(o.amount); }, 0);
     var form = j.ready.length ? '<div class="cols"><form class="card stack" data-submit="submitInvoice" novalidate><h3>Invoice details</h3>' +
       '<div class="grid2"><div class="field"><label for="iNo">Invoice number</label><input class="input" id="iNo" maxlength="50" required></div><div class="field"><label for="iDate">Invoice date</label><input class="input" id="iDate" type="date" value="' + today() + '" max="' + today() + '"></div></div>' +
       '<div class="field"><label>Total of chosen orders</label><div class="input num" style="font-weight:900" id="iTotal">' + rs(total) + '</div></div>' +
-      '<label class="drop" for="iFile" id="iFileBox">' + I('upload') + '<b>Upload invoice PDF</b><span class="small muted">PDF up to 5 MB</span></label><input type="file" id="iFile" accept="application/pdf" hidden data-preview="#iFileBox">' +
+      invoicePicker() +
       '<div class="form-error" id="iError" hidden></div><button class="btn blue lg" type="submit">' + I('send') + ' Submit invoice to HEM</button></form>' +
       '<div class="card small"><h3>HEM checks</h3><ul class="ticks" style="margin-top:8px"><li>' + I('check') + 'Order delivered with photo and code</li><li>' + I('check') + 'Amount matches the orders</li><li>' + I('check') + 'GSTIN matches your registration</li></ul><p class="muted" style="margin-top:10px">Approved invoices are paid by NEFT within 3 working days to ' + esc(j.bank.bank_name) + ' •••• ' + esc(j.bank.account_last4) + '.</p></div></div>' : '';
     return workShell('v', 'v-invoice', 'Submit invoice', 'Bill HEM for delivered orders', list + form);
@@ -247,11 +247,11 @@ document.addEventListener('change', function (e) {
 ACT.submitInvoice = function (btn) {
   var err = document.getElementById('iError'); err.hidden = true;
   var ids = Array.prototype.map.call(document.querySelectorAll('.inv-pick:checked'), function (c) { return c.value; });
-  var f = document.getElementById('iFile').files[0];
+  var f = S.invFile;
   if (!ids.length) { err.textContent = 'Choose at least one order.'; err.hidden = false; return; }
-  if (!f) { err.textContent = 'Upload the invoice PDF.'; err.hidden = false; return; }
+  if (!f) { err.textContent = 'Add the invoice: upload a PDF, upload a photo, or take a photo with the camera.'; err.hidden = false; return; }
   var fd = new FormData(); fd.append('InvoiceNo', val('iNo')); fd.append('InvoiceDate', val('iDate')); fd.append('OrderIds', ids.join(',')); fd.append('File', f);
-  busy(btn, api('POST', '/api/vendor/invoices', fd).then(function (j) { toast(j.message); go('v-payments'); })
+  busy(btn, api('POST', '/api/vendor/invoices', fd).then(function (j) { S.invFile = null; toast(j.message); go('v-payments'); })
     .catch(function (e) { err.textContent = e.message; err.hidden = false; throw e; })).catch(function () { });
 };
 
@@ -261,9 +261,118 @@ VIEWS['v-payments'] = vendorDash(function () {
     rows.forEach(function (r) { if (r.status === 'Paid') paid += Number(r.amount); else if (r.status !== 'Rejected') due += Number(r.amount); });
     return workShell('v', 'v-payments', 'Payment history', 'Money paid by HEM · ' + esc(j.bank.bank_name) + ' •••• ' + esc(j.bank.account_last4),
       '<div class="kpis">' + kpi('check', 'green', rs(paid), 'Paid to you') + kpi('clock', 'sun', rs(due), 'Waiting for payment') + kpi('file', 'blue', rows.length, 'Invoices sent') + kpi('box', 'plum', j.ready.length, 'Orders to invoice') + '</div>' +
-      (rows.length ? '<div class="table-wrap"><table class="t"><thead><tr><th>Invoice</th><th>Orders</th><th>Submitted</th><th class="r">Amount</th><th>Status</th><th>UTR / reference</th><th>Paid on</th></tr></thead><tbody>' +
-      rows.map(function (r) {
-        return '<tr><td><a href="/api/vendor/invoices/' + r.id + '/file" target="_blank" rel="noopener"><b>' + esc(r.invoice_no) + '</b></a>' + (r.status === 'Rejected' && r.review_note ? '<div class="tiny" style="color:var(--red)">HEM: ' + esc(r.review_note) + '</div>' : '') + '</td><td class="small">' + esc(r.orders || '—') + '</td><td>' + when(r.submitted_at) + '</td><td class="r num"><b>' + rs(r.amount) + '</b></td><td>' + statusPill(r.status) + '</td><td class="small num">' + esc(r.utr || '—') + '</td><td>' + (r.paid_at ? when(r.paid_at) : '—') + '</td></tr>';
+      (rows.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Invoice</th><th>Orders</th><th>Submitted</th><th class="r">Amount</th><th>Status</th><th>UTR / reference</th><th>Paid on</th></tr></thead><tbody>' +
+      rows.map(function (r, srI) {
+        return '<tr><td class="sr num">' + (srI + 1) + '</td><td><a href="/api/vendor/invoices/' + r.id + '/file" target="_blank" rel="noopener"><b>' + esc(r.invoice_no) + '</b></a>' +
+          '<div class="tiny"><a href="/api/vendor/invoices/' + r.id + '/file" target="_blank" rel="noopener">' + (r.file_ext === '.pdf' ? 'Open PDF' : 'Open photo') + '</a> · <a href="/api/vendor/invoices/' + r.id + '/file?download=true">Download</a></div>' + (r.status === 'Rejected' && r.review_note ? '<div class="tiny" style="color:var(--red)">HEM: ' + esc(r.review_note) + '</div>' : '') + '</td><td class="small">' + esc(r.orders || '—') + '</td><td>' + when(r.submitted_at) + '</td><td class="r num"><b>' + rs(r.amount) + '</b></td><td>' + statusPill(r.status) + '</td><td class="small num">' + esc(r.utr || '—') + '</td><td>' + (r.paid_at ? when(r.paid_at) : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="card empty">' + I('rupee') + '<b>No invoices yet</b><span>Deliver orders, then submit an invoice to get paid.</span></div>'));
   });
 });
+
+/* ---------------- invoice file: Upload PDF · Upload image · Take a photo ----------------
+   The chosen or captured file is kept in S.invFile until the invoice is sent.
+   Photos are made smaller in the browser (JPG, longest side 2000 px) so they stay under 5 MB. */
+var INV_MAX = 5 * 1024 * 1024;
+function invoicePicker() {
+  return '<div class="field"><label>Invoice file</label><div class="inv-opts">' +
+    '<label class="inv-opt" for="iPdf">' + I('file') + '<b>Upload PDF</b><span>PDF, up to 5 MB</span></label>' +
+    '<label class="inv-opt" for="iImg">' + I('upload') + '<b>Upload image</b><span>JPG, JPEG or PNG</span></label>' +
+    '<button type="button" class="inv-opt" data-act="invCamera">' + I('camera') + '<b>Take a photo</b><span>Use the phone or laptop camera</span></button></div>' +
+    '<input type="file" id="iPdf" accept="application/pdf,.pdf" hidden data-change="invPick" data-id="pdf">' +
+    '<input type="file" id="iImg" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden data-change="invPick" data-id="img">' +
+    '<input type="file" id="iCam" accept="image/jpeg,image/png" capture="environment" hidden data-change="invPick" data-id="cam">' +
+    '<div id="iPreview"></div></div>';
+}
+function invShow(file, url) {
+  S.invFile = file;
+  var box = document.getElementById('iPreview'); if (!box) return;
+  if (!file) { box.innerHTML = ''; return; }
+  var isPdf = file.type === 'application/pdf';
+  box.innerHTML = '<div class="inv-preview">' + (isPdf ? '<div class="inv-pdf">' + I('file') + '<b>PDF</b></div>' : '<img src="' + url + '" alt="Invoice preview">') +
+    '<div class="grow small"><b>' + esc(file.name) + '</b><div class="muted">' + (file.size / 1024 / 1024).toFixed(2) + ' MB · ' + (isPdf ? 'PDF' : 'Photo') + ' · check that the invoice is clear before you send it</div>' +
+    '<div class="row" style="margin-top:8px;gap:6px">' + (isPdf ? '<a class="btn sm line" href="' + url + '" target="_blank" rel="noopener">' + I('eye') + ' Open</a>' : '') +
+    (isPdf ? '' : '<button type="button" class="btn sm line" data-act="invCamera">' + I('camera') + ' Retake</button>') + '<button type="button" class="btn sm danger" data-act="invClear">' + I('x') + ' Remove</button></div></div></div>';
+}
+function invError(msg) { var e = document.getElementById('iError'); if (e) { e.textContent = msg; e.hidden = !msg; } else if (msg) toast(msg, true); }
+/* Makes a photo a JPG of at most 2000 px (keeps PNGs that are already small). */
+function invShrink(file) {
+  if (file.type === 'image/png' && file.size <= 1.5 * 1024 * 1024) return Promise.resolve(file);
+  if (file.type === 'image/jpeg' && file.size <= 1.5 * 1024 * 1024) return Promise.resolve(file);
+  return new Promise(function (ok, bad) {
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      var k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(function (b) { b ? ok(new File([b], (file.name || 'invoice').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })) : bad(new Error('Could not read the photo.')); }, 'image/jpeg', 0.85);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('This photo cannot be read. Please use a JPG or PNG.')); };
+    img.src = url;
+  });
+}
+ACT.invPick = function (el, kind) {
+  var f = el.files && el.files[0]; el.value = '';
+  if (!f) return;
+  invError('');
+  var isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+  if (kind === 'pdf') {
+    if (!isPdf) return invError('Please choose a PDF file, or use "Upload image".');
+    if (f.size > INV_MAX) return invError('The PDF must be 5 MB or smaller.');
+    return invShow(f, URL.createObjectURL(f));
+  }
+  if (!/^image\/(jpeg|png)$/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) return invError('Please choose a JPG, JPEG or PNG photo.');
+  invShrink(f).then(function (g) {
+    if (g.size > INV_MAX) return invError('The photo must be 5 MB or smaller.');
+    invShow(g, URL.createObjectURL(g));
+  }).catch(function (e) { invError(e.message); });
+};
+ACT.invClear = function () { invShow(null); };
+
+/* Camera: phones and tablets open their own camera app; computers use the webcam in a window. */
+function invIsMobile() { return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.matchMedia('(pointer: coarse)').matches); }
+var invStream = null;
+ACT.invCamera = function () {
+  invError('');
+  var cam = document.getElementById('iCam');
+  if (invIsMobile() || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { if (cam) cam.click(); return; }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (st) {
+    invStream = st;
+    var m = document.createElement('div');
+    m.className = 'cam-modal'; m.id = 'camModal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Take a photo of the invoice');
+    m.innerHTML = '<div class="cam-box"><div class="row between"><b>Take a photo of the invoice</b><button type="button" class="btn sm line" data-act="camClose">' + I('x') + ' Close</button></div>' +
+      '<video id="camVideo" autoplay playsinline muted></video><canvas id="camShot" hidden></canvas>' +
+      '<p class="small muted">Hold the whole invoice flat in good light, then press Capture.</p>' +
+      '<div class="row" id="camLive"><button type="button" class="btn blue lg" data-act="camSnap">' + I('camera') + ' Capture</button></div>' +
+      '<div class="row" id="camDone" hidden><button type="button" class="btn line" data-act="camRetake">' + I('refresh') + ' Retake</button><button type="button" class="btn green" data-act="camUse">' + I('check') + ' Use this photo</button></div></div>';
+    document.body.appendChild(m);
+    var v = document.getElementById('camVideo'); v.srcObject = st; v.play().catch(function () { });
+  }).catch(function () {
+    // No webcam, or permission refused (or the page is not on https / localhost): fall back to choosing a photo.
+    invError('The camera could not be opened (no webcam, permission refused, or the site is not on https). Choose a photo instead.');
+    if (cam) cam.click();
+  });
+};
+function camStop() { if (invStream) { invStream.getTracks().forEach(function (t) { t.stop(); }); invStream = null; } var m = document.getElementById('camModal'); if (m) m.remove(); }
+ACT.camClose = camStop;
+ACT.camSnap = function () {
+  var v = document.getElementById('camVideo'), c = document.getElementById('camShot');
+  if (!v.videoWidth) return;
+  c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+  v.hidden = true; c.hidden = false;
+  document.getElementById('camLive').hidden = true; document.getElementById('camDone').hidden = false;
+};
+ACT.camRetake = function () {
+  document.getElementById('camVideo').hidden = false; document.getElementById('camShot').hidden = true;
+  document.getElementById('camLive').hidden = false; document.getElementById('camDone').hidden = true;
+};
+ACT.camUse = function () {
+  var c = document.getElementById('camShot');
+  c.toBlob(function (b) {
+    camStop();
+    if (!b) return invError('Could not take the photo. Please try again.');
+    var f = new File([b], 'invoice-camera-' + today() + '.jpg', { type: 'image/jpeg' });
+    invShrink(f).then(function (g) { if (g.size > INV_MAX) return invError('The photo must be 5 MB or smaller.'); invShow(g, URL.createObjectURL(g)); });
+  }, 'image/jpeg', 0.9);
+};
+window.addEventListener('hashchange', camStop);

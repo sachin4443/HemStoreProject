@@ -46,6 +46,7 @@ builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddHttpClient<HemVirtuesClient>(c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient("pincode", c => { c.Timeout = TimeSpan.FromSeconds(8); c.DefaultRequestHeaders.UserAgent.ParseAdd("HEM-Store"); });
 
 // ---------------------------------------------------------------- login
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -76,6 +77,9 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    o.AddPolicy("pincode", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 
 builder.Services.AddControllers(o => o.Filters.Add<StoreExceptionFilter>());

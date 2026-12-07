@@ -83,7 +83,7 @@ namespace HemStore.Controllers
             o.Id, o.OrderNo, o.Status, o.Amount, o.PlacedAt, o.DeliveredAt, o.Items, o.ItemCount, o.FirstArt,
             firstImageUrl = StoreController.ImageUrl(o.FirstImage),
             o.StudentId, o.StudentName, o.StudentClass, o.School, o.ReceiverName, o.Mobile, o.Address, o.City, o.State, o.Pincode, o.DeliveryNote,
-            o.VendorId, o.VendorName, o.VendorCity, o.ReceivedBy, o.HasProof, o.StudentRating, o.StudentReceivedAt, o.CancelReason,
+            o.VendorId, o.VendorName, o.VendorCode, o.VendorCity, o.ReceivedBy, o.HasProof, o.StudentRating, o.StudentReceivedAt, o.CancelReason,
             o.InvoiceId, o.InvoiceNo, o.InvoiceStatus
         };
 
@@ -227,14 +227,14 @@ namespace HemStore.Controllers
         {
             var settings = await _settings.GetAsync();
             await using var c = await _db.OpenAsync();
-            var list = await c.QueryAsync(@"SELECT p.id, p.vendor_id, v.business_name AS vendor, p.category_id, k.name AS category, p.name, p.name_hi, p.about, p.highlights,
+            var list = await c.QueryAsync(@"SELECT p.id, p.vendor_id, v.business_name AS vendor, v.vendor_code, p.category_id, k.name AS category, p.name, p.name_hi, p.about, p.highlights,
                                                    p.age_group, p.mrp, p.price, p.stock, p.hsn, p.art, p.image_file, p.status, p.review_note, p.updated_at,
                                                    (SELECT coalesce(sum(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
                                                     WHERE oi.product_id = p.id AND o.status <> 'Cancelled' AND o.placed_at >= date_trunc('month', now()))::int AS sold_month
                                             FROM products p JOIN categories k ON k.id = p.category_id LEFT JOIN vendors v ON v.id = p.vendor_id
                                             ORDER BY (p.status = 'Pending') DESC, p.updated_at DESC");
             var cats = await c.QueryAsync("SELECT id, slug, name, name_hi, color, tint, art, sort_order, is_active, (SELECT count(*) FROM products p WHERE p.category_id = k.id)::int AS products FROM categories k ORDER BY sort_order, name");
-            var vendors = await c.QueryAsync("SELECT id, business_name FROM vendors WHERE status = 'Active' ORDER BY business_name");
+            var vendors = await c.QueryAsync("SELECT id, business_name, vendor_code FROM vendors WHERE status = 'Active' ORDER BY business_name");
             return Ok(new { success = true, products = list, categories = cats, vendors, pointValue = settings.PointValue });
         }
 
@@ -352,7 +352,7 @@ namespace HemStore.Controllers
         {
             await using var c = await _db.OpenAsync();
             var list = await c.QueryAsync(@"
-                SELECT v.id, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.city, v.pin_from, v.pin_to, v.delivery_days, v.categories,
+                SELECT v.id, v.vendor_code, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.pincode, v.city, v.state, v.pin_from, v.pin_to, v.delivery_days, v.categories,
                        v.bank_name, right(v.bank_account, 4) AS account_last4, v.bank_ifsc, v.status, v.review_note, v.applied_at, v.reviewed_at,
                        (SELECT count(*) FROM orders o WHERE o.vendor_id = v.id AND o.status <> 'Cancelled')::int AS orders,
                        (SELECT count(*) FROM orders o WHERE o.vendor_id = v.id AND o.status = 'Delivered')::int AS delivered,
@@ -397,7 +397,7 @@ namespace HemStore.Controllers
         {
             await using var c = await _db.OpenAsync();
             var v = await c.QueryFirstOrDefaultAsync(@"
-                SELECT id, business_name, owner_name, email, phone, gstin, pan, address, city, pin_from, pin_to, delivery_days, categories,
+                SELECT id, vendor_code, business_name, owner_name, email, phone, gstin, pan, address, pincode, city, state, pin_from, pin_to, delivery_days, categories,
                        bank_name, bank_account, bank_ifsc, status, review_note, applied_at, reviewed_at, reviewed_by, last_login_at,
                        (locked_until > now()) AS locked
                 FROM vendors WHERE id = @id", new { id });
@@ -436,6 +436,7 @@ namespace HemStore.Controllers
         {
             public string? BusinessName { get; set; } public string? OwnerName { get; set; } public string? Email { get; set; } public string? Phone { get; set; }
             public string? Gstin { get; set; } public string? Pan { get; set; } public string? Address { get; set; } public string? City { get; set; }
+            public string? Pincode { get; set; } public string? State { get; set; }
             public int PinFrom { get; set; } public int PinTo { get; set; } public string? DeliveryDays { get; set; } public string? Categories { get; set; }
             public string? BankName { get; set; } public string? BankAccount { get; set; } public string? BankIfsc { get; set; }
         }
@@ -453,22 +454,24 @@ namespace HemStore.Controllers
         public async Task<IActionResult> EditVendor(int id, [FromBody] VendorEditDto m)
         {
             if (m == null) throw new StoreException("Invalid request.");
-            string business = Field(m.BusinessName, "shop / business name");
-            string owner = Field(m.OwnerName, "owner's name", 2, 100);
+            string business = VendorController.Letters(m.BusinessName, "business name", 2, 120);
+            string owner = VendorController.Letters(m.OwnerName, "owner name", 2, 100);
             string email = AuthController.CleanEmail(m.Email);
-            string phone = Regex.Replace(m.Phone ?? "", @"\D", "");
-            if (phone.Length != 10) throw new StoreException("Please enter a 10-digit mobile number.");
+            string phone = VendorController.Mobile(m.Phone);
             string gstin = (m.Gstin ?? "").Trim().ToUpperInvariant();
             if (!Regex.IsMatch(gstin, @"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) throw new StoreException("Please enter a valid 15-character GSTIN.");
             string pan = (m.Pan ?? "").Trim().ToUpperInvariant();
             if (!Regex.IsMatch(pan, @"^[A-Z]{5}\d{4}[A-Z]$")) throw new StoreException("Please enter a valid 10-character PAN.");
-            string address = Field(m.Address, "shop address", 5, 300);
-            string city = Field(m.City, "city", 2, 80);
+            VendorController.PanMatchesGstin(pan, gstin);
+            string address = Field(m.Address, "shop address", 10, 300);
+            string pincode = VendorController.Pincode(m.Pincode);
+            string city = VendorController.Place(Field(m.City, "city", 2, 80));
+            string state = VendorController.Place(Field(m.State, "state", 2, 60));
             if (m.PinFrom < 100000 || m.PinFrom > 999999 || m.PinTo < 100000 || m.PinTo > 999999) throw new StoreException("Please enter 6-digit PIN codes for the delivery area.");
             if (m.PinFrom > m.PinTo) throw new StoreException("The first PIN code must not be bigger than the last one.");
             string days = m.DeliveryDays is "1-2 days" or "3-5 days" or "5-7 days" ? m.DeliveryDays : "3-5 days";
             string cats = Field(m.Categories, "things the shop sells", 3, 300);
-            string bankName = Field(m.BankName, "bank account name");
+            string bankName = VendorController.Holder(Field(m.BankName, "bank account name"));
             string account = Regex.Replace(m.BankAccount ?? "", @"\s", "");
             if (!Regex.IsMatch(account, @"^\d{9,18}$")) throw new StoreException("Please enter a valid bank account number.");
             string ifsc = (m.BankIfsc ?? "").Trim().ToUpperInvariant();
@@ -478,14 +481,14 @@ namespace HemStore.Controllers
             if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM vendors WHERE lower(email) = lower(@email) AND id <> @id)", new { email, id }))
                 throw new StoreException("Another shop already uses this email.", 409);
             await using var tx = await c.BeginTransactionAsync();
-            var old = await c.QueryFirstOrDefaultAsync<(string BusinessName, string BankAccount, string BankIfsc)>("SELECT business_name, bank_account, bank_ifsc FROM vendors WHERE id = @id FOR UPDATE", new { id }, tx);
+            var old = await c.QueryFirstOrDefaultAsync<(string BusinessName, string BankAccount, string BankIfsc, string Code)>("SELECT business_name, bank_account, bank_ifsc, vendor_code FROM vendors WHERE id = @id FOR UPDATE", new { id }, tx);
             if (old.BusinessName == null) throw new StoreException("Vendor not found.", 404);
             await c.ExecuteAsync(@"UPDATE vendors SET business_name = @business, owner_name = @owner, email = @email, phone = @phone, gstin = @gstin, pan = @pan,
-                                          address = @address, city = @city, pin_from = @PinFrom, pin_to = @PinTo, delivery_days = @days, categories = @cats,
+                                          address = @address, pincode = @pincode, city = @city, state = @state, pin_from = @PinFrom, pin_to = @PinTo, delivery_days = @days, categories = @cats,
                                           bank_name = @bankName, bank_account = @account, bank_ifsc = @ifsc WHERE id = @id",
-                new { business, owner, email, phone, gstin, pan, address, city, m.PinFrom, m.PinTo, days, cats, bankName, account, ifsc, id }, tx);
+                new { business, owner, email, phone, gstin, pan, address, pincode, city, state, m.PinFrom, m.PinTo, days, cats, bankName, account, ifsc, id }, tx);
             bool bankChanged = old.BankAccount != account || old.BankIfsc != ifsc;
-            await LogAsync(c, "Vendor details changed", business + (bankChanged ? " · bank account changed" : ""), tx);
+            await LogAsync(c, "Vendor details changed", business + " (" + old.Code + ")" + (bankChanged ? " · bank account changed" : ""), tx);
             await tx.CommitAsync();
             return Ok(new { success = true, message = "Shop details saved." + (bankChanged ? " The bank account was changed: check it before the next payment." : "") });
         }
@@ -500,7 +503,7 @@ namespace HemStore.Controllers
         {
             string type = VendorController.DocTypes.FirstOrDefault(t => t == f?.Type) ?? throw new StoreException("Choose the document type.");
             await using var c = await _db.OpenAsync();
-            string? name = await c.ExecuteScalarAsync<string?>("SELECT business_name FROM vendors WHERE id = @id", new { id });
+            string? name = await c.ExecuteScalarAsync<string?>("SELECT business_name || ' (' || vendor_code || ')' FROM vendors WHERE id = @id", new { id });
             if (name == null) throw new StoreException("Vendor not found.", 404);
             string file = await _files.SaveAsync(f!.File, "vendor-docs", type == "Shop photo" ? FileStore.Kind.Image : FileStore.Kind.ImageOrPdf, type.ToLowerInvariant());
             await using var tx = await c.BeginTransactionAsync();
@@ -523,7 +526,7 @@ namespace HemStore.Controllers
         public async Task<IActionResult> DeleteVendor(int id)
         {
             await using var c = await _db.OpenAsync();
-            var v = await c.QueryFirstOrDefaultAsync<(string Name, string Status)>("SELECT business_name, status FROM vendors WHERE id = @id", new { id });
+            var v = await c.QueryFirstOrDefaultAsync<(string Name, string Status)>("SELECT business_name || ' (' || vendor_code || ')', status FROM vendors WHERE id = @id", new { id });
             if (v.Name == null) throw new StoreException("Vendor not found.", 404);
             // Approval screen rights cover applications; Vendors screen rights cover every shop.
             if (!Access.Can("vendors", Perms.Delete) && v.Status is not ("Pending" or "Rejected"))
@@ -541,7 +544,7 @@ namespace HemStore.Controllers
                                    DELETE FROM products WHERE vendor_id = @id;
                                    DELETE FROM vendor_documents WHERE vendor_id = @id;
                                    DELETE FROM vendors WHERE id = @id;", new { id }, tx);
-            await LogAsync(c, "Vendor deleted", $"#{id} {v.Name} ({v.Status})", tx);
+            await LogAsync(c, "Vendor deleted", $"{v.Name} · {v.Status}", tx);
             await tx.CommitAsync();
             foreach (var f in docFiles) _files.Delete("vendor-docs", f);
             foreach (var f in photos) _files.Delete("products", f);
@@ -603,7 +606,7 @@ namespace HemStore.Controllers
             if (o.Pincode == null) throw new StoreException("Order not found.", 404);
             int pin = int.TryParse(o.Pincode, out var p) ? p : 0;
             var list = await c.QueryAsync(@"
-                SELECT v.id, v.business_name, v.city, v.pin_from, v.pin_to, v.delivery_days,
+                SELECT v.id, v.vendor_code, v.business_name, v.city, v.pin_from, v.pin_to, v.delivery_days,
                        (@pin BETWEEN v.pin_from AND v.pin_to) AS serves,
                        (SELECT count(*) FROM order_items oi JOIN products pr ON pr.id = oi.product_id WHERE oi.order_id = @id AND pr.vendor_id = v.id)::int AS own_items,
                        (SELECT count(*) FROM order_items oi WHERE oi.order_id = @id)::int AS all_items,
@@ -660,9 +663,9 @@ namespace HemStore.Controllers
         {
             await using var c = await _db.OpenAsync();
             var list = await c.QueryAsync(@"
-                SELECT i.id, i.vendor_id, v.business_name AS vendor, v.gstin, v.bank_name, right(v.bank_account, 4) AS account_last4, v.bank_ifsc,
+                SELECT i.id, i.vendor_id, v.business_name AS vendor, v.vendor_code, v.gstin, v.bank_name, right(v.bank_account, 4) AS account_last4, v.bank_ifsc,
                        i.invoice_no, i.invoice_date, i.amount, i.status, i.review_note, i.submitted_at, i.approved_at, i.approved_by,
-                       i.pay_mode, i.utr, i.paid_at, i.paid_by, (i.file_name IS NOT NULL) AS has_file,
+                       i.pay_mode, i.utr, i.paid_at, i.paid_by, (i.file_name IS NOT NULL) AS has_file, lower(substring(i.file_name from '\.[a-z]+$')) AS file_ext,
                        (SELECT json_agg(json_build_object('id', o.id, 'no', o.order_no, 'amount', o.amount, 'deliveredAt', o.delivered_at,
                                                           'proof', o.proof_file IS NOT NULL, 'receivedBy', o.received_by) ORDER BY o.id)
                         FROM orders o WHERE o.invoice_id = i.id) AS orders
@@ -677,14 +680,18 @@ namespace HemStore.Controllers
             return Ok(new { success = true, invoices = list, kpi = k });
         }
 
+        /// <summary>The invoice file (PDF or photo). ?download=1 saves it instead of opening it.</summary>
         [HttpGet("invoices/{id:int}/file")]
         [AdminPerm("invoices|payments")]
-        public async Task<IActionResult> InvoiceFile(int id)
+        public async Task<IActionResult> InvoiceFile(int id, bool download = false)
         {
             await using var c = await _db.OpenAsync();
-            string? file = await c.ExecuteScalarAsync<string?>("SELECT file_name FROM invoices WHERE id = @id", new { id });
-            var path = _files.PathOf("invoices", file);
-            return path == null ? NotFound() : PhysicalFile(path, "application/pdf");
+            var inv = await c.QueryFirstOrDefaultAsync<(string? FileName, string InvoiceNo, string Vendor)>(
+                "SELECT i.file_name, i.invoice_no, v.business_name FROM invoices i JOIN vendors v ON v.id = i.vendor_id WHERE i.id = @id", new { id });
+            var path = _files.PathOf("invoices", inv.FileName);
+            if (path == null) return NotFound();
+            return download ? PhysicalFile(path, FileStore.ContentType(path), FileStore.DownloadName("Invoice " + inv.Vendor + " " + inv.InvoiceNo, path))
+                            : PhysicalFile(path, FileStore.ContentType(path));
         }
 
         [HttpPost("invoices/{id:int}/review")]
@@ -743,10 +750,10 @@ namespace HemStore.Controllers
                                              WHERE o.placed_at >= @from AND o.status <> 'Cancelled' GROUP BY k.name, k.color ORDER BY qty DESC", new { from });
             var bySchool = await c.QueryAsync(@"SELECT coalesce(s.school, '—') AS school, -sum(l.points)::int AS points FROM wallet_ledger l JOIN students s ON s.student_id = l.student_id
                                                 WHERE l.kind = 'redeem' AND l.at >= @from GROUP BY 1 ORDER BY points DESC LIMIT 8", new { from });
-            var vendors = await c.QueryAsync(@"SELECT v.business_name AS name, count(o.id)::int AS orders, count(o.id) FILTER (WHERE o.status = 'Delivered')::int AS delivered,
+            var vendors = await c.QueryAsync(@"SELECT v.id, v.vendor_code, v.business_name AS name, count(o.id)::int AS orders, count(o.id) FILTER (WHERE o.status = 'Delivered')::int AS delivered,
                                                       round(avg(extract(epoch FROM (o.delivered_at - o.placed_at)) / 86400) FILTER (WHERE o.status = 'Delivered')::numeric, 1) AS avg_days
                                                FROM vendors v LEFT JOIN orders o ON o.vendor_id = v.id AND o.placed_at >= @from AND o.status <> 'Cancelled'
-                                               WHERE v.status IN ('Active', 'Suspended') GROUP BY v.business_name ORDER BY orders DESC", new { from });
+                                               WHERE v.status IN ('Active', 'Suspended') GROUP BY v.id ORDER BY orders DESC", new { from });
             return Ok(new { success = true, months = series, kpi = k, top, byCategory = byCat, bySchool, vendors, from });
         }
 
@@ -790,7 +797,7 @@ namespace HemStore.Controllers
             return Ok(new
             {
                 success = true, r.Key, r.Title, r.About, r.UsesDates, from = f.ToString("yyyy-MM-dd"), to = t.ToString("yyyy-MM-dd"), export = CanExport(r),
-                columns = r.Cols.Select(x => new { x.Field, x.Header, type = ReportService.TypeName(x.Type) }),
+                columns = ReportService.ColumnsOf(r).Select(x => new { x.Field, x.Header, type = ReportService.TypeName(x.Type) }),
                 rows = res.Rows,
                 totals = res.Totals, cut = res.Cut
             });
@@ -807,7 +814,7 @@ namespace HemStore.Controllers
             if (r.UsesDates) notes.Add($"Period: {f:dd-MM-yyyy} to {t:dd-MM-yyyy}");
             else notes.Add("As of " + ExcelWriter.ShowTime(DateTime.UtcNow).ToString("dd-MM-yyyy"));
             notes.Add($"Downloaded by {MyName} on {ExcelWriter.ShowTime(DateTime.UtcNow):dd-MM-yyyy HH:mm} · {res.Rows.Count} rows" + (res.Cut ? $" (first {ReportService.MaxRows} only)" : ""));
-            byte[] file = ExcelWriter.Build(r.Title, "HEM-Store · " + r.Title, notes, r.Cols.Select(x => new ExcelWriter.Col(x.Header, x.Type, x.Width)).ToList(), res.Rows, res.Totals);
+            byte[] file = ExcelWriter.Build(r.Title, "HEM-Store · " + r.Title, notes, ReportService.ColumnsOf(r).Select(x => new ExcelWriter.Col(x.Header, x.Type, x.Width)).ToList(), res.Rows, res.Totals);
             await using (var c = await _db.OpenAsync()) await LogAsync(c, "Report downloaded", r.Title + (r.UsesDates ? $" · {f:dd-MM-yyyy} to {t:dd-MM-yyyy}" : ""));
             string name = $"HEM-Store-{r.Key}-{(r.UsesDates ? f.ToString("yyyyMMdd") + "-" + t.ToString("yyyyMMdd") : DateTime.Now.ToString("yyyyMMdd"))}.xlsx";
             return File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);

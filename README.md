@@ -44,6 +44,16 @@ Excel (.xlsx) download: order summary (placed, sent to vendors, delivered to stu
 orders, orders by status, day-wise, cancelled orders, vendor list with full details, vendor-wise
 orders, vendor-wise payment balance, invoices and payments, payments made, stock, product-wise and
 category-wise sales, student-wise, school-wise and wallet transactions. Dates are India days.
+Every report and list starts with a Sr. No. column (1, 2, 3 … in the order shown); database IDs are not
+shown or exported.
+
+## Vendor invoices
+
+Vendors add the invoice file in one of three ways: **Upload PDF**, **Upload image** (JPG, JPEG, PNG) or
+**Take a photo** (phones open their camera; computers use the webcam, which browsers allow only on
+https or localhost, otherwise the vendor chooses a photo instead). Photos are shrunk in the browser,
+shown for a check before sending, and checked again on the server by their first bytes (5 MB at most).
+Admins and the vendor can open or download the file.
 
 ## How the two sites talk
 
@@ -111,3 +121,22 @@ wwwroot/                   index.html, css/, js/ (core, auth, student, vendor, a
   vendor documents are only served to the people allowed to see them.
 * Students see only their own orders; vendors only the orders given to them; the delivery code is
   shown to the student until delivery and is needed to mark an order delivered.
+
+## Vendor registration checks
+
+- Business name and owner name: letters (A–Z) and spaces only, checked in the browser and on the server.
+- Mobile number: 10 digits starting with 6–9. PIN codes: 6 digits. The PAN must match characters 3–12 of the GSTIN.
+- Password and bank account number must be typed twice.
+- **PIN code → city and state:** when the shop PIN code is typed, the page calls `GET /api/pincode/{pin}`.
+  The server asks India Post (`https://api.postalpincode.in`, can be changed with `HemStore:PincodeApi`) and keeps the answer for 7 days.
+  The IIS server needs internet access to that site. If the lookup fails, the vendor types city and state by hand.
+
+## Vendor code
+
+- Every shop gets a vendor code automatically: **HSV** (HEM Store Vendor) + a 5-digit number, e.g. `HSV00012`.
+  The database makes it from the vendor's id (`vendors.vendor_code`, a generated column), so it never repeats or changes,
+  and shops that already exist get theirs when the app starts.
+- The vendor sees it after registering and on their dashboard, and can log in with it instead of the email.
+- Admin screens show it wherever a vendor appears (dashboard, vendors, approval, products, assignment, tracking,
+  invoices, payments); it links to the vendor's page. Vendor search accepts the code.
+- Every report and Excel export that has a vendor has a "Vendor code" column.
