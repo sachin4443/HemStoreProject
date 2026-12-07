@@ -343,9 +343,9 @@ VIEWS['s-checkout'] = student(function () {
       '<div class="grid2"><div class="field"><label for="aName">Parent / receiver name</label><input class="input" id="aName" maxlength="100" value="' + v('receiverName') + '" required></div>' +
       '<div class="field"><label for="aMobile">Mobile number</label><input class="input" id="aMobile" value="' + v('mobile', pr.mobile) + '" inputmode="tel" maxlength="13" required></div></div>' +
       '<div class="field"><label for="aAddr">House, street and area</label><input class="input" id="aAddr" maxlength="300" value="' + v('address', pr.address) + '" required></div>' +
-      '<div class="grid3"><div class="field"><label for="aCity">City</label><input class="input" id="aCity" maxlength="80" value="' + v('city', pr.city) + '" required></div>' +
-      '<div class="field"><label for="aState">State</label><input class="input" id="aState" maxlength="80" value="' + v('state', pr.state) + '" required></div>' +
-      '<div class="field"><label for="aPin">PIN code</label><input class="input" id="aPin" value="' + v('pincode', pr.pincode) + '" inputmode="numeric" maxlength="6" required></div></div>' +
+      '<div class="grid3"><div class="field"><label for="aPin">PIN code</label><input class="input" id="aPin" value="' + v('pincode', pr.pincode) + '" inputmode="numeric" maxlength="6" data-only="digits" data-pin="aCity,aState,aPinNote" placeholder="6 digits" autocomplete="postal-code" required><span class="help" id="aPinNote">City and state fill in from the PIN code.</span></div>' +
+      '<div class="field"><label for="aCity">City</label><input class="input" id="aCity" maxlength="80" value="' + v('city', pr.city) + '" required></div>' +
+      '<div class="field"><label for="aState">State</label><input class="input" id="aState" maxlength="80" value="' + v('state', pr.state) + '" required></div></div>' +
       '<div class="field"><label for="aNote">Note for delivery (optional)</label><input class="input" id="aNote" maxlength="200" value="' + v('note') + '" placeholder="e.g. Call before coming"></div>' +
       '<label class="row small" style="font-weight:800"><input type="checkbox" id="aParent" style="width:18px;height:18px;accent-color:var(--plum)"> My parent has checked this address</label>' +
       '<div class="form-error" id="aError" hidden></div>' +

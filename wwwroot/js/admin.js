@@ -343,14 +343,14 @@ function vendorDetail(id, editing) {
   });
 }
 function vendorEditForm(v) {
-  function f(id, label, value, attrs) { return '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" value="' + esc(value == null ? '' : value) + '"' + (attrs || '') + '></div>'; }
+  function f(id, label, value, attrs, noteId) { return '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" value="' + esc(value == null ? '' : value) + '"' + (attrs || '') + '>' + (noteId ? '<span class="help" id="' + noteId + '"></span>' : '') + '</div>'; }
   return '<form class="card stack" data-submit="saveVendor" data-id="' + v.id + '" novalidate><h3>Shop</h3>' +
     '<div class="grid2">' + f('veBiz', 'Business name (letters only)', v.business_name, ' maxlength="120" data-only="alpha"') + f('veOwner', 'Owner name (letters only)', v.owner_name, ' maxlength="100" data-only="alpha"') + '</div>' +
     '<div class="grid2">' + f('veEmail', 'Email (used to log in)', v.email, ' type="email"') + f('vePhone', 'Mobile', v.phone, ' inputmode="numeric" maxlength="10" data-only="digits"') + '</div>' +
     f('veAddr', 'Shop address', v.address, ' maxlength="300"') +
     '<div class="grid3"><div class="field"><label for="vePin">Shop PIN code</label><input class="input" id="vePin" value="' + esc(v.pincode || '') + '" inputmode="numeric" maxlength="6" data-only="digits" data-pin="veCity,veState,vePinNote"><span class="help" id="vePinNote">City and state fill in from the PIN code.</span></div>' +
       f('veCity', 'City / district', v.city, ' maxlength="80" data-only="place"') + f('veState', 'State', v.state, ' maxlength="60" data-only="place"') + '</div>' +
-    '<div class="grid2">' + f('vePinFrom', 'Delivers from PIN', v.pin_from, ' inputmode="numeric" maxlength="6" data-only="digits"') + f('vePinTo', 'to PIN', v.pin_to, ' inputmode="numeric" maxlength="6" data-only="digits"') + '</div>' +
+    '<div class="grid2">' + f('vePinFrom', 'Delivers from PIN', v.pin_from, ' inputmode="numeric" maxlength="6" data-only="digits" data-pin=",,vePinFromNote"', 'vePinFromNote') + f('vePinTo', 'to PIN', v.pin_to, ' inputmode="numeric" maxlength="6" data-only="digits" data-pin=",,vePinToNote"', 'vePinToNote') + '</div>' +
     '<div class="grid2"><div class="field"><label for="veDays">Delivery time</label><select class="input" id="veDays">' + ['1-2 days', '3-5 days', '5-7 days'].map(function (d) { return '<option' + (d === v.delivery_days ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></div>' + f('veCats', 'Sells', v.categories, ' maxlength="300"') + '</div>' +
     '<h3>Tax and bank</h3><div class="grid2">' + f('veGst', 'GSTIN', v.gstin, ' maxlength="15" data-only="alnum" style="text-transform:uppercase"') + f('vePan', 'PAN', v.pan, ' maxlength="10" data-only="alnum" style="text-transform:uppercase"') + '</div>' +
     '<div class="grid3">' + f('veBank', 'Account holder name', v.bank_name, ' maxlength="120" data-only="person"') + f('veAcc', 'Account number', v.bank_account, ' inputmode="numeric" maxlength="18" data-only="digits"') + f('veIfsc', 'IFSC', v.bank_ifsc, ' maxlength="11" data-only="alnum" style="text-transform:uppercase"') + '</div>' +
