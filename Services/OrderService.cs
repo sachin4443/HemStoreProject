@@ -47,6 +47,7 @@ namespace HemStore.Services
             public string Status { get; set; } = "";
             public int? VendorId { get; set; }
             public string? VendorName { get; set; }
+            public string? VendorCode { get; set; }
             public string? VendorCity { get; set; }
             public string? DeliveryCode { get; set; }
             public string? ReceivedBy { get; set; }
@@ -94,7 +95,7 @@ namespace HemStore.Services
 
         public const string ListSql = @"
             SELECT o.id, o.order_no, o.student_id, o.student_name, o.student_class, o.school, o.receiver_name, o.mobile, o.address,
-                   o.city, o.state, o.pincode, o.delivery_note, o.amount, o.status, o.vendor_id, v.business_name AS vendor_name,
+                   o.city, o.state, o.pincode, o.delivery_note, o.amount, o.status, o.vendor_id, v.business_name AS vendor_name, v.vendor_code,
                    v.city AS vendor_city, o.delivery_code, o.received_by, (o.proof_file IS NOT NULL) AS has_proof, o.student_rating,
                    o.student_received_at, o.cancel_reason, o.invoice_id, i.invoice_no, i.status AS invoice_status,
                    o.placed_at, o.delivered_at,

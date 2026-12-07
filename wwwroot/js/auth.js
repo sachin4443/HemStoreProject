@@ -48,8 +48,8 @@ function emailLogin(kind) {
   return authPage(logo(true) +
     '<form class="card stack auth-card" data-submit="emailLogin" data-id="' + kind + '" autocomplete="on">' +
       '<div><span class="crumb">' + (vendor ? 'For shops' : 'For the HEM team') + '</span><h1>' + (vendor ? 'Vendor login' : 'Admin login') + '</h1>' +
-      '<p class="muted">' + (vendor ? 'Log in with the email and password you used to register your shop.' : 'Manage points, products, vendors, orders and payments.') + '</p></div>' +
-      '<div class="field"><label for="emEmail">Email</label><input class="input" id="emEmail" type="email" autocomplete="username" required autofocus></div>' +
+      '<p class="muted">' + (vendor ? 'Log in with your email or vendor code (e.g. HSV00012) and your password.' : 'Manage points, products, vendors, orders and payments.') + '</p></div>' +
+      '<div class="field"><label for="emEmail">' + (vendor ? 'Email or vendor code' : 'Email') + '</label><input class="input" id="emEmail" type="' + (vendor ? 'text' : 'email') + '" autocomplete="username" required autofocus></div>' +
       pwField('emPass', 'Password') +
       '<div class="form-error" id="emError" hidden></div>' +
       '<button class="btn ' + (vendor ? 'blue' : 'primary') + ' lg block" type="submit">' + I('arrow') + ' Log in</button>' +
@@ -248,7 +248,7 @@ ACT.regNext = function (btn) {
   fd.append('ShopPhoto', document.getElementById('rgShop').files[0]);
   busy(btn, api('POST', '/api/vendor/register', fd).then(function (j) {
     S.reg = { step: 1 };
-    document.getElementById('app').innerHTML = authPage(logo(true) + '<div class="card stack auth-card celebrate pop"><div class="tick">' + I('check') + '</div><h1>Application sent!</h1><p>' + esc(j.message) + '</p><a class="btn blue lg" href="#vendor-login">Go to vendor login</a></div>');
+    document.getElementById('app').innerHTML = authPage(logo(true) + '<div class="card stack auth-card celebrate pop"><div class="tick">' + I('check') + '</div><h1>Application sent!</h1>' + (j.vendorCode ? '<div>Your vendor code<div class="vcode lg" style="font-size:1.4rem;padding:4px 14px;margin-top:6px">' + esc(j.vendorCode) + '</div></div>' : '') + '<p>' + esc(j.message) + ' Please note the vendor code: you can log in with it and HEM uses it for all your orders and payments.</p><a class="btn blue lg" href="#vendor-login">Go to vendor login</a></div>');
   }).catch(function (e) { err.textContent = e.message; err.hidden = false; throw e; })).catch(function () { });
 };
 

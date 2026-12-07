@@ -130,3 +130,13 @@ wwwroot/                   index.html, css/, js/ (core, auth, student, vendor, a
 - **PIN code → city and state:** when the shop PIN code is typed, the page calls `GET /api/pincode/{pin}`.
   The server asks India Post (`https://api.postalpincode.in`, can be changed with `HemStore:PincodeApi`) and keeps the answer for 7 days.
   The IIS server needs internet access to that site. If the lookup fails, the vendor types city and state by hand.
+
+## Vendor code
+
+- Every shop gets a vendor code automatically: **HSV** (HEM Store Vendor) + a 5-digit number, e.g. `HSV00012`.
+  The database makes it from the vendor's id (`vendors.vendor_code`, a generated column), so it never repeats or changes,
+  and shops that already exist get theirs when the app starts.
+- The vendor sees it after registering and on their dashboard, and can log in with it instead of the email.
+- Admin screens show it wherever a vendor appears (dashboard, vendors, approval, products, assignment, tracking,
+  invoices, payments); it links to the vendor's page. Vendor search accepts the code.
+- Every report and Excel export that has a vendor has a "Vendor code" column.

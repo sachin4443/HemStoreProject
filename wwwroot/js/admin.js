@@ -9,6 +9,17 @@ function can(mod, act) {
   var r = S.aMe && S.aMe.rights && S.aMe.rights[mod];
   return !!(r && r.indexOf(act || 'view') >= 0);
 }
+/* Vendor code chip (HSV00012). Links to the vendor's page for admins who can open Vendors. */
+function vcode(code, id) {
+  if (!code) return '';
+  return id && (can('vendors') || can('vendor-approval')) ? '<a class="vcode" href="#a-vendors/' + id + '" title="Open vendor">' + esc(code) + '</a>' : '<span class="vcode">' + esc(code) + '</span>';
+}
+/* "HSV00012 Shop name" with the shop name linked too. */
+function vendorCell(name, code, id) {
+  if (!name) return '<span class="muted">—</span>';
+  var n = id && can('vendors') ? '<a href="#a-vendors/' + id + '">' + esc(name) + '</a>' : esc(name);
+  return vcode(code, id) + ' ' + n;
+}
 function canExport(mod) { return can('reports', 'export') || can(mod, 'export'); }
 function firstAdminScreen() {
   for (var i = 0; i < ADMIN_MENU.length; i++)
@@ -41,7 +52,7 @@ function ordersTable(rows, link) {
       var href = link === false ? '' : (link || (can('tracking') ? 'a-tracking' : ''));
       return '<tr class="' + (S.aPick === r.id ? 'hl' : '') + '"><td class="sr num">' + (srI + 1) + '</td><td>' + (href ? '<a href="#' + href + '/' + r.id + '"><b>' + esc(r.orderNo) + '</b></a>' : '<b>' + esc(r.orderNo) + '</b>') + '<div class="tiny muted">' + when(r.placedAt) + '</div></td>' +
         '<td><b>' + esc(r.studentName) + '</b><div class="tiny muted">' + esc([r.studentClass, r.school].filter(Boolean).join(' · ')) + '</div></td><td class="small">' + esc(r.items) + '</td><td>' + esc(r.pincode) + '</td>' +
-        '<td class="r num">' + rs(r.amount) + '</td><td class="small">' + (r.vendorName ? (r.vendorId && can('vendors') ? '<a href="#a-vendors/' + r.vendorId + '">' + esc(r.vendorName) + '</a>' : esc(r.vendorName)) : '<span class="muted">—</span>') + '</td><td>' + statusPill(r.status) + '</td></tr>';
+        '<td class="r num">' + rs(r.amount) + '</td><td class="small">' + vendorCell(r.vendorName, r.vendorCode, r.vendorId) + '</td><td>' + statusPill(r.status) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
 }
 function kfmt(v) { return v >= 1000 ? (v / 1000) + 'k' : v; }
@@ -138,7 +149,7 @@ VIEWS['a-products'] = adminView('products', function (arg) {
       if (!(p ? canEdit : canAdd)) return workShell('a', 'a-products', 'No access', '', '<div class="card empty">' + I('lock') + '<b>You cannot ' + (p ? 'change' : 'add') + ' products</b><a class="btn line" href="#a-products">Back</a></div>');
       return workShell('a', 'a-products', p ? 'Edit product' : 'Add product', 'Products added or changed by HEM go live at once',
         '<div class="cols">' + productForm(p, j.categories, j.pointValue, { submit: 'aSaveProduct', admin: true, vendors: j.vendors, back: 'a-products', saveLabel: p ? 'Save' : 'Add product' }) +
-        (p ? '<div class="stack"><div class="card small"><h3>Status</h3><div style="margin-top:8px">' + statusPill(p.status) + '</div>' + (p.vendor ? '<p class="muted" style="margin-top:8px">From ' + (can('vendors') ? '<a href="#a-vendors/' + p.vendor_id + '">' + esc(p.vendor) + '</a>' : esc(p.vendor)) + '</p>' : '') + '</div>' +
+        (p ? '<div class="stack"><div class="card small"><h3>Status</h3><div style="margin-top:8px">' + statusPill(p.status) + '</div>' + (p.vendor ? '<p class="muted" style="margin-top:8px">From ' + vendorCell(p.vendor, p.vendor_code, p.vendor_id) + '</p>' : '') + '</div>' +
           (canDel ? '<div class="card small"><h3>Delete</h3><p class="muted" style="margin:6px 0 10px">Only a product that was never ordered can be deleted. An ordered product can be hidden.</p><button class="btn danger sm" data-act="delProduct" data-id="' + p.id + '">' + I('trash') + ' Delete product</button></div>' : '') + '</div>' : '<div></div>') + '</div>');
     }
     var pend = j.products.filter(function (p) { return p.status === 'Pending'; });
@@ -148,13 +159,13 @@ VIEWS['a-products'] = adminView('products', function (arg) {
       (pend.length ? '<div class="card" style="border:2px solid var(--sun)"><div class="card-head"><h3>' + I('clock') + ' Waiting for approval</h3><span class="pill sun">' + pend.length + '</span></div><div class="stack" style="gap:10px">' +
         pend.map(function (p) {
           return '<div class="row between" style="flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px">' + cellProd(p) +
-            '<div class="small"><b>' + esc(p.vendor || 'HEM') + '</b><div class="muted">' + rs(p.price) + ' · ' + Math.ceil(p.price / j.pointValue - 1e-9) + ' points' + (p.mrp ? ' · MRP ' + rs(p.mrp) : '') + ' · Age ' + esc(p.age_group) + ' · stock ' + p.stock + '</div>' + (p.about ? '<div class="muted">' + esc(p.about) + '</div>' : '') + '</div>' +
+            '<div class="small"><b>' + (p.vendor ? vendorCell(p.vendor, p.vendor_code, p.vendor_id) : 'HEM') + '</b><div class="muted">' + rs(p.price) + ' · ' + Math.ceil(p.price / j.pointValue - 1e-9) + ' points' + (p.mrp ? ' · MRP ' + rs(p.mrp) : '') + ' · Age ' + esc(p.age_group) + ' · stock ' + p.stock + '</div>' + (p.about ? '<div class="muted">' + esc(p.about) + '</div>' : '') + '</div>' +
             (canEdit ? '<div class="row"><a class="btn line sm" href="#a-products/' + p.id + '">' + I('edit') + ' Edit</a><button class="btn danger sm" data-act="reviewProduct" data-id="' + p.id + '" data-action="reject">' + I('x') + ' Reject</button><button class="btn green sm" data-act="reviewProduct" data-id="' + p.id + '" data-action="approve">' + I('check') + ' Approve</button></div>' : '<span class="pill gray">View only</span>') + '</div>';
         }).join('') + '</div></div>' : '') +
       '<div class="filters">' + [['all', 'All'], ['Live', 'Live'], ['Pending', 'Waiting'], ['Hidden', 'Hidden'], ['Rejected', 'Rejected'], ['low', 'Low / out of stock']].map(function (x) { return '<button class="chip' + (f === x[0] ? ' on' : '') + '" data-act="aProdFilter" data-id="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (list.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Product</th><th>Vendor</th><th class="r">Price</th><th class="r">Points</th><th class="r">Stock</th><th class="r">Sold this month</th><th>Status</th><th></th></tr></thead><tbody>' +
       list.map(function (p, srI) {
-        return '<tr><td class="sr num">' + (srI + 1) + '</td><td>' + cellProd(p) + '</td><td class="small">' + esc(p.vendor || 'HEM') + '</td><td class="r num"><b>' + rs(p.price) + '</b></td><td class="r num">' + Math.ceil(p.price / j.pointValue - 1e-9) + '</td><td class="r num">' + p.stock + '</td><td class="r num">' + p.sold_month + '</td>' +
+        return '<tr><td class="sr num">' + (srI + 1) + '</td><td>' + cellProd(p) + '</td><td class="small">' + (p.vendor ? vendorCell(p.vendor, p.vendor_code, p.vendor_id) : 'HEM') + '</td><td class="r num"><b>' + rs(p.price) + '</b></td><td class="r num">' + Math.ceil(p.price / j.pointValue - 1e-9) + '</td><td class="r num">' + p.stock + '</td><td class="r num">' + p.sold_month + '</td>' +
           '<td>' + (p.stock === 0 ? '<span class="pill red">Out of stock</span>' : p.status === 'Live' && p.stock < 10 ? '<span class="pill orange">Low stock</span>' : statusPill(p.status)) + '</td><td class="r" style="white-space:nowrap">' +
           (canEdit ? '<a class="btn sm line" href="#a-products/' + p.id + '" title="Edit">' + I('edit') + '</a> ' +
             (p.status === 'Live' ? '<button class="btn sm line" data-act="reviewProduct" data-id="' + p.id + '" data-action="hide" title="Hide from students">' + I('eye') + '</button> ' : p.status === 'Hidden' ? '<button class="btn sm line" data-act="reviewProduct" data-id="' + p.id + '" data-action="show">Show</button> ' : '') : '') +
@@ -233,7 +244,7 @@ VIEWS['a-vendor-approval'] = adminView('vendor-approval', function () {
     var canEdit = can('vendor-approval', 'edit'), canDel = can('vendor-approval', 'delete') || can('vendors', 'delete');
     return workShell('a', 'a-vendor-approval', 'Vendor approval', 'Check documents and service area before a shop goes live',
       (list.length ? '<div class="cols even">' + list.map(function (v) {
-        return '<div class="card stack"><div class="row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar green">' + esc(initials(v.business_name)) + '</div><div><b>' + esc(v.business_name) + '</b><div class="small muted">' + esc(v.owner_name) + ' · ' + esc(v.city) + '</div></div></div><span class="pill sun">Applied ' + when(v.applied_at) + '</span></div>' +
+        return '<div class="card stack"><div class="row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar green">' + esc(initials(v.business_name)) + '</div><div><b>' + esc(v.business_name) + '</b> ' + vcode(v.vendor_code, v.id) + '<div class="small muted">' + esc(v.owner_name) + ' · ' + esc(v.city) + '</div></div></div><span class="pill sun">Applied ' + when(v.applied_at) + '</span></div>' +
           vendorKv(v) + vendorDocs(v.id, v.documents, canEdit) +
           '<div class="row"><a class="btn line" href="#a-vendors/' + v.id + '">' + I('eye') + ' Full details</a>' +
           (canEdit ? '<button class="btn danger" data-act="reviewVendor" data-id="' + v.id + '" data-action="reject">' + I('x') + ' Reject</button><button class="btn green" data-act="reviewVendor" data-id="' + v.id + '" data-action="approve" ' + ((v.documents || []).length < 4 ? 'disabled title="Documents missing"' : '') + '>' + I('check') + ' Approve</button>' : '') +
@@ -241,7 +252,7 @@ VIEWS['a-vendor-approval'] = adminView('vendor-approval', function () {
       }).join('') + '</div>' : '<div class="card empty">' + I('shield') + '<b>No applications waiting</b><span>New shops appear here after they register.</span></div>') +
       (rejected.length ? '<div class="card"><div class="card-head"><h3>Rejected applications</h3><span class="pill gray">' + rejected.length + '</span></div><div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Shop</th><th>Applied</th><th>Reason</th><th></th></tr></thead><tbody>' +
         rejected.map(function (v, srI) {
-          return '<tr><td class="sr num">' + (srI + 1) + '</td><td><a href="#a-vendors/' + v.id + '"><b>' + esc(v.business_name) + '</b></a><div class="tiny muted">' + esc(v.owner_name) + ' · ' + esc(v.city) + '</div></td><td class="small">' + when(v.applied_at) + '</td><td class="small">' + esc(v.review_note || '') + '</td>' +
+          return '<tr><td class="sr num">' + (srI + 1) + '</td><td>' + vcode(v.vendor_code, v.id) + ' <a href="#a-vendors/' + v.id + '"><b>' + esc(v.business_name) + '</b></a><div class="tiny muted">' + esc(v.owner_name) + ' · ' + esc(v.city) + '</div></td><td class="small">' + when(v.applied_at) + '</td><td class="small">' + esc(v.review_note || '') + '</td>' +
             '<td class="r" style="white-space:nowrap">' + (canEdit ? '<button class="btn sm green" data-act="reviewVendor" data-id="' + v.id + '" data-action="approve">Approve</button> ' : '') + (canDel ? '<button class="btn sm danger" data-act="delVendor" data-id="' + v.id + '" title="Delete">' + I('trash') + '</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>' : ''));
   });
@@ -264,18 +275,18 @@ VIEWS['a-vendors'] = adminView('vendors', function (arg) {
     var f = S.vendorFilter || 'all', q = (S.vendorQ || '').toLowerCase();
     var all = j.vendors;
     var list = all.filter(function (v) {
-      return (f === 'all' || v.status === f) && (!q || [v.business_name, v.owner_name, v.city, v.email, v.phone, v.gstin, String(v.pin_from), String(v.pin_to)].join(' ').toLowerCase().indexOf(q) >= 0);
+      return (f === 'all' || v.status === f) && (!q || [v.vendor_code, v.business_name, v.owner_name, v.city, v.email, v.phone, v.gstin, String(v.pin_from), String(v.pin_to)].join(' ').toLowerCase().indexOf(q) >= 0);
     });
     var count = function (st) { return all.filter(function (v) { return v.status === st; }).length; };
     return workShell('a', 'a-vendors', 'Vendors', count('Active') + ' active · ' + count('Suspended') + ' paused · ' + count('Pending') + ' waiting for approval · ' + count('Rejected') + ' rejected',
       '<div class="filters">' + [['all', 'All', all.length], ['Active', 'Active', count('Active')], ['Suspended', 'Paused', count('Suspended')], ['Pending', 'Waiting', count('Pending')], ['Rejected', 'Rejected', count('Rejected')]].map(function (x) {
         return '<button class="chip' + (f === x[0] ? ' on' : '') + '" data-act="vendorFilter" data-id="' + x[0] + '">' + x[1] + ' <span class="pill gray">' + x[2] + '</span></button>';
       }).join('') + '</div>' +
-      '<form class="toolbar" data-submit="vendorSearch"><input class="input" id="vq" type="search" placeholder="Search shop, owner, city, phone, GSTIN or PIN" aria-label="Search vendors" value="' + esc(S.vendorQ || '') + '"><button class="btn line" type="submit">' + I('search') + ' Search</button></form>' +
+      '<form class="toolbar" data-submit="vendorSearch"><input class="input" id="vq" type="search" placeholder="Search vendor code, shop, owner, city, phone, GSTIN or PIN" aria-label="Search vendors" value="' + esc(S.vendorQ || '') + '"><button class="btn line" type="submit">' + I('search') + ' Search</button></form>' +
       (list.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Shop</th><th>GSTIN</th><th>Delivers to PIN</th><th class="r">Orders</th><th class="r">Delivered</th><th class="r">Avg days</th><th class="r">Live products</th><th class="r">Payable</th><th>Docs</th><th>Status</th><th></th></tr></thead><tbody>' +
       list.map(function (v, srI) {
         var docs = (v.documents || []).length;
-        return '<tr><td class="sr num">' + (srI + 1) + '</td><td><a href="#a-vendors/' + v.id + '" class="row" style="flex-wrap:nowrap;text-decoration:none;color:inherit"><div class="avatar blue">' + esc(initials(v.business_name)) + '</div><div><b>' + esc(v.business_name) + '</b><div class="tiny muted">' + esc(v.owner_name) + ' · ' + esc(v.city) + ' · ' + esc(v.phone) + '</div></div></a></td>' +
+        return '<tr><td class="sr num">' + (srI + 1) + '</td><td><a href="#a-vendors/' + v.id + '" class="row" style="flex-wrap:nowrap;text-decoration:none;color:inherit"><div class="avatar blue">' + esc(initials(v.business_name)) + '</div><div><span class="vcode">' + esc(v.vendor_code) + '</span> <b>' + esc(v.business_name) + '</b><div class="tiny muted">' + esc(v.owner_name) + ' · ' + esc(v.city) + ' · ' + esc(v.phone) + '</div></div></a></td>' +
           '<td class="small num">' + esc(v.gstin || '') + '</td><td class="num">' + v.pin_from + ' – ' + v.pin_to + '</td><td class="r num">' + v.orders + '</td><td class="r num">' + v.delivered + '</td><td class="r num">' + (v.avg_days == null ? '—' : v.avg_days) + '</td><td class="r num">' + v.live_products + '</td><td class="r num">' + rs(v.payable) + '</td>' +
           '<td>' + (docs >= 4 ? '<span class="pill green">' + docs + '/4</span>' : '<span class="pill red">' + docs + '/4</span>') + '</td><td>' + statusPill(v.status) + '</td>' +
           '<td class="r" style="white-space:nowrap"><a class="btn sm line" href="#a-vendors/' + v.id + '">' + I('eye') + ' View</a>' +
@@ -302,7 +313,7 @@ function vendorDetail(id, editing) {
     var canDel = j.canDelete && (can('vendors', 'delete') || (can('vendor-approval', 'delete') && (v.status === 'Pending' || v.status === 'Rejected')));
     if (canDel) actions += '<button class="btn danger" data-act="delVendor" data-id="' + v.id + '">' + I('trash') + ' Delete</button>';
 
-    var head = '<div class="card row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar blue" style="width:56px;height:56px;font-size:1.2rem">' + esc(initials(v.business_name)) + '</div><div><h2 style="margin:0">' + esc(v.business_name) + '</h2>' +
+    var head = '<div class="card row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar blue" style="width:56px;height:56px;font-size:1.2rem">' + esc(initials(v.business_name)) + '</div><div><span class="vcode lg">' + esc(v.vendor_code) + '</span><h2 style="margin:0">' + esc(v.business_name) + '</h2>' +
       '<div class="small muted">' + esc(v.owner_name) + ' · ' + esc(v.city) + ' · applied ' + when(v.applied_at) + '</div></div></div><div class="row">' + statusPill(v.status) + (v.locked ? '<span class="pill red">Login locked</span>' : '') + '</div></div>' +
       (v.review_note ? '<div class="' + (v.status === 'Active' ? 'info-box' : 'warn-box') + '">' + I('info') + '<span>HEM note: ' + esc(v.review_note) + (v.reviewed_by ? ' — ' + esc(v.reviewed_by) + ', ' + when(v.reviewed_at) : '') + '</span></div>' : '');
 
@@ -311,7 +322,7 @@ function vendorDetail(id, editing) {
     var kp = '<div class="kpis">' + kpi('box', 'blue', num(st.orders), 'Orders given', st.waiting + ' waiting · ' + st.on_the_way + ' on the way') + kpi('truck', 'green', num(st.delivered), 'Delivered to students', st.avg_days == null ? '' : 'avg ' + st.avg_days + ' days') +
       kpi('check', 'plum', rs(st.paid), 'Paid to this shop', rs(st.delivered_value) + ' delivered') + kpi('clock', 'sun', rs(due), 'Still to pay', rs(st.not_invoiced) + ' not invoiced · ' + rs(st.to_check) + ' to check · ' + rs(st.to_pay) + ' approved') + '</div>';
     var details = '<div class="cols even"><div class="card"><h3>Shop details</h3><div style="margin-top:10px">' +
-      '<dl class="kv"><dt>Shop name</dt><dd>' + esc(v.business_name) + '</dd><dt>Owner</dt><dd>' + esc(v.owner_name) + '</dd><dt>Mobile</dt><dd><a href="tel:' + esc(v.phone) + '">' + esc(v.phone) + '</a></dd>' +
+      '<dl class="kv"><dt>Vendor code</dt><dd><span class="vcode">' + esc(v.vendor_code) + '</span></dd><dt>Shop name</dt><dd>' + esc(v.business_name) + '</dd><dt>Owner</dt><dd>' + esc(v.owner_name) + '</dd><dt>Mobile</dt><dd><a href="tel:' + esc(v.phone) + '">' + esc(v.phone) + '</a></dd>' +
       '<dt>Email</dt><dd><a href="mailto:' + esc(v.email) + '">' + esc(v.email) + '</a></dd><dt>Address</dt><dd>' + esc(v.address) + '</dd><dt>City</dt><dd>' + esc(v.city) + '</dd><dt>State</dt><dd>' + esc(v.state || '—') + '</dd><dt>Shop PIN code</dt><dd class="num">' + esc(v.pincode || '—') + '</dd>' +
       '<dt>Sells</dt><dd>' + esc(v.categories) + '</dd><dt>Delivers to</dt><dd>PIN ' + v.pin_from + ' – ' + v.pin_to + '</dd><dt>Delivery time</dt><dd>' + esc(v.delivery_days) + '</dd>' +
       '<dt>Applied</dt><dd>' + whenTime(v.applied_at) + '</dd><dt>Reviewed</dt><dd>' + (v.reviewed_at ? whenTime(v.reviewed_at) + ' · ' + esc(v.reviewed_by || '') : '—') + '</dd><dt>Last login</dt><dd>' + (v.last_login_at ? whenTime(v.last_login_at) : 'Never') + '</dd></dl></div></div>' +
@@ -358,6 +369,7 @@ ACT.saveVendor = function (btn, id) {
 /* ---------------- orders ---------------- */
 function adminOrderDetail(o, j, actions) {
   return '<div class="card stack"><div class="row between"><div><span class="crumb">Order</span><h2>' + esc(o.orderNo) + '</h2></div>' + statusPill(o.status) + '</div>' +
+    (o.vendorName ? '<div class="small"><b>Vendor:</b> ' + vendorCell(o.vendorName, o.vendorCode, o.vendorId) + '</div>' : '') +
     j.items.map(function (x) { return '<div class="row" style="flex-wrap:nowrap"><div style="width:72px;border-radius:12px;overflow:hidden;flex:0 0 auto">' + pic(x.imageUrl, x.art, x.name) + '</div><div class="small grow"><b>' + esc(x.name) + '</b><div class="muted">Qty ' + x.qty + ' · ' + rs(x.total) + '</div></div></div>'; }).join('') +
     actions + '<details><summary class="small"><b>Delivery address</b></summary>' + addressKv(o) + '</details><details><summary class="small"><b>History</b></summary>' + timeline(j.events) + '</details></div>';
 }
@@ -402,14 +414,14 @@ VIEWS['a-assign'] = adminView('assign', function (id) {
       if (!S.assignPick || !choices.some(function (v) { return v.id === S.assignPick; })) S.assignPick = choices.length ? choices[0].id : null;
       var opts = choices.length ? choices.map(function (v, i) {
         var best = i === 0 && v.serves;
-        return '<div class="vendor-opt' + (best ? ' best' : '') + (!v.serves ? ' off' : '') + (S.assignPick === v.id ? ' on' : '') + '" data-act="pickVendor" data-id="' + v.id + '" role="radio" aria-checked="' + (S.assignPick === v.id) + '" tabindex="0" style="cursor:pointer"><span class="radio"></span><div style="min-width:0"><div class="row"><b>' + esc(v.business_name) + '</b>' + (best ? '<span class="pill green">' + I('star') + ' Best match</span>' : '') + (!v.serves ? '<span class="pill gray">Outside area</span>' : '') + '</div>' +
+        return '<div class="vendor-opt' + (best ? ' best' : '') + (!v.serves ? ' off' : '') + (S.assignPick === v.id ? ' on' : '') + '" data-act="pickVendor" data-id="' + v.id + '" role="radio" aria-checked="' + (S.assignPick === v.id) + '" tabindex="0" style="cursor:pointer"><span class="radio"></span><div style="min-width:0"><div class="row"><span class="vcode">' + esc(v.vendor_code) + '</span><b>' + esc(v.business_name) + '</b>' + (best ? '<span class="pill green">' + I('star') + ' Best match</span>' : '') + (!v.serves ? '<span class="pill gray">Outside area</span>' : '') + '</div>' +
           '<div class="small muted">PIN ' + v.pin_from + ' – ' + v.pin_to + ' · ' + esc(v.city) + ' · ' + v.open_orders + ' open orders · ' + v.delivered + ' delivered' + (v.avg_days != null ? ' · avg ' + v.avg_days + ' days' : '') + '</div></div>' +
           '<div class="row">' + (v.own_items ? '<span class="pill green">Sells ' + v.own_items + ' of ' + v.all_items + ' items</span>' : '') + '<span class="pill blue">' + (v.serves ? 'Serves ' + esc(c.pincode) : '—') + '</span></div></div>';
       }).join('') : '<div class="card empty">' + I('store') + '<b>No active vendors</b><span>Approve a vendor first.</span></div>';
       var chosen = choices.filter(function (v) { return v.id === S.assignPick; })[0];
       var act = o.status === 'Verified'
         ? '<div class="info-box">' + I('info') + '<span>Best match = serves this PIN code, sells these items, and has fewer open orders.</span></div>' + (chosen && can('assign', 'edit') ? '<button class="btn primary lg" data-act="aAssign" data-id="' + o.id + '">' + I('send') + ' Assign to ' + esc(chosen.business_name) + '</button>' : '')
-        : '<div class="ok-box">' + I('check') + 'Assigned to ' + esc(o.vendorName || '') + '.</div>';
+        : '<div class="ok-box">' + I('check') + 'Assigned to ' + vendorCell(o.vendorName, o.vendorCode, o.vendorId) + '.</div>';
       return workShell('a', 'a-assign', 'Vendor assignment · ' + esc(o.orderNo), 'Shops are matched by the delivery PIN code ' + esc(o.pincode),
         (list.orders.length > 1 ? '<div class="filters">' + list.orders.map(function (x) { return '<a class="chip' + (x.id === pick ? ' on' : '') + '" href="#a-assign/' + x.id + '">' + esc(x.orderNo) + '</a>'; }).join('') + '</div>' : '') +
         '<div class="cols"><div class="stack">' + opts + '</div>' + adminOrderDetail(o, j, act) + '</div>');
@@ -455,7 +467,7 @@ VIEWS['a-invoices'] = adminView('invoices', function (id) {
     var pick = Number(id) || ((j.invoices.filter(function (i) { return i.status === 'Submitted'; })[0] || j.invoices[0] || {}).id);
     var inv = j.invoices.filter(function (i) { return i.id === pick; })[0];
     var detail = inv ? '<div class="card stack"><div class="row between"><div><span class="crumb">Invoice</span><h2>' + esc(inv.invoice_no) + '</h2></div>' + statusPill(inv.status) + '</div>' +
-      '<dl class="kv"><dt>Vendor</dt><dd>' + (can('vendors') ? '<a href="#a-vendors/' + inv.vendor_id + '">' + esc(inv.vendor) + '</a>' : esc(inv.vendor)) + ' · GSTIN ' + esc(inv.gstin) + '</dd><dt>Date</dt><dd>' + when(inv.invoice_date) + '</dd><dt>Amount</dt><dd><b>' + rs(inv.amount) + '</b></dd>' +
+      '<dl class="kv"><dt>Vendor</dt><dd>' + vendorCell(inv.vendor, inv.vendor_code, inv.vendor_id) + ' · GSTIN ' + esc(inv.gstin) + '</dd><dt>Date</dt><dd>' + when(inv.invoice_date) + '</dd><dt>Amount</dt><dd><b>' + rs(inv.amount) + '</b></dd>' +
       '<dt>File</dt><dd>' + (inv.has_file ? '<a href="/api/admin/invoices/' + inv.id + '/file" target="_blank" rel="noopener">' + I('file') + (inv.file_ext === '.pdf' ? ' Open PDF' : ' Open photo') + '</a> · <a href="/api/admin/invoices/' + inv.id + '/file?download=true">' + I('download') + ' Download</a>' : '—') + '</dd></dl>' +
       (inv.has_file && inv.file_ext !== '.pdf' ? '<a class="inv-photo" href="/api/admin/invoices/' + inv.id + '/file" target="_blank" rel="noopener"><img src="/api/admin/invoices/' + inv.id + '/file" alt="Invoice photo" loading="lazy"></a>' : '') +
       '<h3>Orders</h3>' + (inv.orders || []).map(function (o) { return '<div class="doc">' + I(o.proof ? 'check' : 'x') + '<div class="grow"><b>' + esc(o.no) + '</b> · ' + rs(o.amount) + '<div class="tiny muted">Delivered ' + when(o.deliveredAt) + (o.receivedBy ? ' · received by ' + esc(o.receivedBy) : '') + (o.proof ? ' · photo + code' : '') + '</div></div><a class="btn sm line" href="#a-tracking/' + o.id + '">' + I('eye') + '</a></div>'; }).join('') +
@@ -467,7 +479,7 @@ VIEWS['a-invoices'] = adminView('invoices', function (id) {
       : '<div class="card empty">' + I('file') + '<b>No invoices yet</b><span>Vendors send invoices after delivering orders.</span></div>';
     return workShell('a', 'a-invoices', 'Invoice management', 'Invoices sent by vendors for delivered orders',
       '<div class="cols">' + (j.invoices.length ? '<div class="table-wrap"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Invoice</th><th>Vendor</th><th>Orders</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>' +
-        j.invoices.map(function (r, srI) { return '<tr class="' + (r.id === pick ? 'hl' : '') + '"><td class="sr num">' + (srI + 1) + '</td><td><a href="#a-invoices/' + r.id + '"><b>' + esc(r.invoice_no) + '</b></a><div class="tiny muted">' + when(r.submitted_at) + '</div></td><td class="small">' + esc(r.vendor) + '</td><td class="small">' + (r.orders || []).length + '</td><td class="r num"><b>' + rs(r.amount) + '</b></td><td>' + statusPill(r.status) + '</td></tr>'; }).join('') +
+        j.invoices.map(function (r, srI) { return '<tr class="' + (r.id === pick ? 'hl' : '') + '"><td class="sr num">' + (srI + 1) + '</td><td><a href="#a-invoices/' + r.id + '"><b>' + esc(r.invoice_no) + '</b></a><div class="tiny muted">' + when(r.submitted_at) + '</div></td><td class="small">' + vendorCell(r.vendor, r.vendor_code, r.vendor_id) + '</td><td class="small">' + (r.orders || []).length + '</td><td class="r num"><b>' + rs(r.amount) + '</b></td><td>' + statusPill(r.status) + '</td></tr>'; }).join('') +
         '</tbody></table></div>' : '<div></div>') + detail + '</div>', xlsBtn('payments', 'invoices', 'Invoices (Excel)', '2020-01-01'));
   });
 });
@@ -481,13 +493,13 @@ VIEWS['a-payments'] = adminView('payments', function (id) {
   return api('GET', '/api/admin/invoices').then(function (j) {
     var due = j.invoices.filter(function (i) { return i.status === 'Approved'; }), paid = j.invoices.filter(function (i) { return i.status === 'Paid'; });
     var pick = due.filter(function (i) { return i.id === Number(id); })[0] || due[0], k = j.kpi;
-    var form = pick && can('payments', 'edit') ? '<form class="card stack" style="border:2px solid var(--leaf)" data-submit="pay" data-id="' + pick.id + '" novalidate><h3>Pay ' + esc(pick.vendor) + '</h3><dl class="kv"><dt>Invoice</dt><dd>' + esc(pick.invoice_no) + '</dd><dt>Amount</dt><dd><b>' + rs(pick.amount) + '</b></dd><dt>Bank</dt><dd>' + esc(pick.bank_name) + ' •••• ' + esc(pick.account_last4) + ' · IFSC ' + esc(pick.bank_ifsc) + '</dd></dl>' +
+    var form = pick && can('payments', 'edit') ? '<form class="card stack" style="border:2px solid var(--leaf)" data-submit="pay" data-id="' + pick.id + '" novalidate><h3>Pay ' + esc(pick.vendor) + ' ' + vcode(pick.vendor_code, pick.vendor_id) + '</h3><dl class="kv"><dt>Invoice</dt><dd>' + esc(pick.invoice_no) + '</dd><dt>Amount</dt><dd><b>' + rs(pick.amount) + '</b></dd><dt>Bank</dt><dd>' + esc(pick.bank_name) + ' •••• ' + esc(pick.account_last4) + ' · IFSC ' + esc(pick.bank_ifsc) + '</dd></dl>' +
       '<div class="grid2"><div class="field"><label for="payMode">Mode</label><select class="input" id="payMode"><option>NEFT</option><option>IMPS</option><option>RTGS</option><option>UPI</option></select></div><div class="field"><label for="payUtr">UTR / bank reference</label><input class="input" id="payUtr" maxlength="30" style="text-transform:uppercase"></div></div>' +
       '<p class="small muted">Pay from the bank first, then record it here with the bank reference.</p><button class="btn green lg" type="submit">' + I('check') + ' Mark as paid</button></form>' : '';
     return workShell('a', 'a-payments', 'Vendor payments', 'Pay approved invoices and keep the record',
       '<div class="kpis">' + kpi('clock', 'sun', rs(k.to_pay), 'Approved, not paid') + kpi('file', 'blue', rs(k.to_check), 'Waiting to be checked') + kpi('check', 'green', rs(k.paid_month), 'Paid this month') + kpi('cal', 'plum', k.avg_days == null ? '—' : k.avg_days + ' days', 'Average time to pay') + '</div>' + form +
-      '<div class="cols even"><div class="card"><h3>To pay</h3>' + (due.length ? '<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Vendor</th><th>Invoice</th><th class="r">Amount</th></tr></thead><tbody>' + due.map(function (d, srI) { return '<tr class="' + (pick && d.id === pick.id ? 'hl' : '') + '"><td class="sr num">' + (srI + 1) + '</td><td><a href="#a-payments/' + d.id + '">' + esc(d.vendor) + '</a></td><td>' + esc(d.invoice_no) + '</td><td class="r num">' + rs(d.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small" style="margin-top:8px">Nothing to pay.</p>') + '</div>' +
-      '<div class="card"><h3>Payment history</h3>' + (paid.length ? '<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Date</th><th>Vendor</th><th class="r">Amount</th><th>UTR</th></tr></thead><tbody>' + paid.map(function (h, srI) { return '<tr><td class="sr num">' + (srI + 1) + '</td><td>' + when(h.paid_at) + '</td><td class="small">' + esc(h.vendor) + '<div class="tiny muted">' + esc(h.invoice_no) + '</div></td><td class="r num">' + rs(h.amount) + '</td><td class="small num">' + esc(h.utr) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small" style="margin-top:8px">No payments yet.</p>') + '</div></div>',
+      '<div class="cols even"><div class="card"><h3>To pay</h3>' + (due.length ? '<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Vendor</th><th>Invoice</th><th class="r">Amount</th></tr></thead><tbody>' + due.map(function (d, srI) { return '<tr class="' + (pick && d.id === pick.id ? 'hl' : '') + '"><td class="sr num">' + (srI + 1) + '</td><td>' + vcode(d.vendor_code, d.vendor_id) + ' <a href="#a-payments/' + d.id + '">' + esc(d.vendor) + '</a></td><td>' + esc(d.invoice_no) + '</td><td class="r num">' + rs(d.amount) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small" style="margin-top:8px">Nothing to pay.</p>') + '</div>' +
+      '<div class="card"><h3>Payment history</h3>' + (paid.length ? '<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Date</th><th>Vendor</th><th class="r">Amount</th><th>UTR</th></tr></thead><tbody>' + paid.map(function (h, srI) { return '<tr><td class="sr num">' + (srI + 1) + '</td><td>' + when(h.paid_at) + '</td><td class="small">' + vendorCell(h.vendor, h.vendor_code, h.vendor_id) + '<div class="tiny muted">' + esc(h.invoice_no) + '</div></td><td class="r num">' + rs(h.amount) + '</td><td class="small num">' + esc(h.utr) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small" style="margin-top:8px">No payments yet.</p>') + '</div></div>',
       xlsBtn('vendor-payments', 'payments', 'Balance per vendor (Excel)') + xlsBtn('paid', 'payments', 'Payments made (Excel)', '2020-01-01'));
   });
 });
@@ -545,7 +557,7 @@ VIEWS['a-reports'] = adminView('reports', function (key) {
       '<div class="cols even"><div class="card"><h3>Top products</h3>' + barList(j.top.map(function (t) { return [t.name, t.qty]; }), '#E3247F') + '</div>' +
         '<div class="card"><h3>Orders by category</h3><div style="margin-top:10px">' + donut(j.byCategory.map(function (c, i) { return { n: c.name, v: c.qty, c: c.color || palette[i % palette.length] }; }), num(catTotal), 'items') + '</div></div></div>' +
       '<div class="cols even"><div class="card"><h3>Points redeemed by school</h3>' + barList(j.bySchool.map(function (s) { return [s.school, s.points]; }), '#6B2FA8') + '</div>' +
-        '<div class="card"><h3>Vendor performance</h3>' + (j.vendors.length ? '<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Vendor</th><th class="r">Orders</th><th class="r">Delivered</th><th class="r">Avg days</th></tr></thead><tbody>' + j.vendors.map(function (v, srI) { return '<tr><td class="sr num">' + (srI + 1) + '</td><td class="small"><b>' + esc(v.name) + '</b></td><td class="r num">' + v.orders + '</td><td class="r num">' + v.delivered + '</td><td class="r num">' + (v.avg_days == null ? '—' : v.avg_days) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small">No vendors yet.</p>') + '</div></div>');
+        '<div class="card"><h3>Vendor performance</h3>' + (j.vendors.length ? '<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th class="sr">Sr. No.</th><th>Vendor</th><th class="r">Orders</th><th class="r">Delivered</th><th class="r">Avg days</th></tr></thead><tbody>' + j.vendors.map(function (v, srI) { return '<tr><td class="sr num">' + (srI + 1) + '</td><td class="small">' + vendorCell(v.name, v.vendor_code, v.id) + '</td><td class="r num">' + v.orders + '</td><td class="r num">' + v.delivered + '</td><td class="r num">' + (v.avg_days == null ? '—' : v.avg_days) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted small">No vendors yet.</p>') + '</div></div>');
   });
 });
 ACT.reportMonths = function (el) { S.reportMonths = Number(el.value); render(); };

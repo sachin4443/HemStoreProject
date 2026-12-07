@@ -290,6 +290,12 @@ CREATE INDEX IF NOT EXISTS ix_invoices_status ON invoices (status, submitted_at 
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS pincode text;
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS state text;
 
+-- Vendor code: HSV + 5-digit number (HEM Store Vendor), e.g. HSV00012. Made by the database from the
+-- vendor's id, so every shop gets one automatically, it never repeats and never changes.
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS vendor_code text
+    GENERATED ALWAYS AS ('HSV' || CASE WHEN id < 100000 THEN lpad(id::text, 5, '0') ELSE id::text END) STORED;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_vendors_code ON vendors (vendor_code);
+
 -- ---------------------------------------------------------------- admin access rights
 -- is_super = full access to every screen. permissions = what a normal admin may do, per screen:
 --   {"vendors": ["view", "edit"], "reports": ["view", "export"], ...}

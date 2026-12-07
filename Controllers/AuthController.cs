@@ -168,15 +168,15 @@ namespace HemStore.Controllers
         private async Task<IActionResult> EmailLoginAsync(string table, string role, EmailLoginDto? m)
         {
             string email = (m?.Email ?? "").Trim(), password = m?.Password ?? "";
-            if (email.Length == 0 || password.Length == 0) throw new StoreException("Enter your email and password.");
+            if (email.Length == 0 || password.Length == 0) throw new StoreException(table == "vendors" ? "Enter your email or vendor code, and your password." : "Enter your email and password.");
 
             await using var c = await _db.OpenAsync();
             string sql = table == "vendors"
-                ? "SELECT id, business_name AS name, password_hash, status, failed_logins, locked_until FROM vendors WHERE lower(email) = lower(@email)"
+                ? "SELECT id, business_name AS name, password_hash, status, failed_logins, locked_until FROM vendors WHERE lower(email) = lower(@email) OR vendor_code = upper(@email)"
                 : "SELECT id, name, password_hash, CASE WHEN is_active THEN 'Active' ELSE 'Inactive' END AS status, failed_logins, locked_until FROM admins WHERE lower(email) = lower(@email)";
             var a = await c.QueryFirstOrDefaultAsync<Account>(sql, new { email });
 
-            const string wrong = "Wrong email or password.";
+            string wrong = table == "vendors" ? "Wrong email / vendor code or password." : "Wrong email or password.";
             if (a == null) { Hash(password); throw new StoreException(wrong, 401); }   // same time as a real check
             if (a.LockedUntil > DateTime.UtcNow)
                 throw new StoreException("Too many wrong passwords. Please try again in 15 minutes.", 423);

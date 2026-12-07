@@ -165,7 +165,8 @@ namespace HemStore.Controllers
             foreach (var d in docs)
                 await c.ExecuteAsync("INSERT INTO vendor_documents (vendor_id, doc_type, file_name, original) VALUES (@id, @Type, @File, @Original)", new { id, d.Type, d.File, d.Original }, tx);
             await tx.CommitAsync();
-            return Ok(new { success = true, message = "Application sent. HEM will check it within 2 working days. You can log in after approval." });
+            string code = await c.ExecuteScalarAsync<string>("SELECT vendor_code FROM vendors WHERE id = @id", new { id });
+            return Ok(new { success = true, vendorCode = code, message = $"Application sent. Your vendor code is {code}. HEM will check it within 2 working days. You can log in after approval." });
         }
 
         // ------------------------------------------------------------------ dashboard
@@ -173,7 +174,7 @@ namespace HemStore.Controllers
         public async Task<IActionResult> Dashboard()
         {
             await using var c = await _db.OpenAsync();
-            var me = await c.QuerySingleAsync("SELECT id, business_name, owner_name, city, pin_from, pin_to, delivery_days, bank_name, right(bank_account, 4) AS account_last4, bank_ifsc FROM vendors WHERE id = @id", new { id = VendorId });
+            var me = await c.QuerySingleAsync("SELECT id, vendor_code, business_name, owner_name, city, pin_from, pin_to, delivery_days, bank_name, right(bank_account, 4) AS account_last4, bank_ifsc FROM vendors WHERE id = @id", new { id = VendorId });
             var k = await c.QuerySingleAsync(@"
                 SELECT count(*) FILTER (WHERE status = 'Assigned')::int AS new_orders,
                        count(*) FILTER (WHERE status IN ('Accepted', 'Packed', 'Shipped', 'Out for delivery'))::int AS to_deliver,

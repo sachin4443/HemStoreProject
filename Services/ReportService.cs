@@ -44,7 +44,7 @@ namespace HemStore.Services
                 SELECT o.order_no, o.placed_at, o.student_name, o.student_id, o.student_class, o.school,
                        (SELECT string_agg(oi.name || ' x' || oi.qty, ', ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id = o.id) AS items,
                        (SELECT coalesce(sum(oi.qty), 0) FROM order_items oi WHERE oi.order_id = o.id)::int AS qty,
-                       o.amount, o.status, v.business_name AS vendor, o.city, o.pincode, o.delivered_at,
+                       o.amount, o.status, v.business_name AS vendor, v.vendor_code, o.city, o.pincode, o.delivered_at,
                        CASE WHEN o.delivered_at IS NOT NULL THEN round((extract(epoch FROM (o.delivered_at - o.placed_at)) / 86400)::numeric, 1) END AS days,
                        o.received_by, CASE WHEN o.student_received_at IS NOT NULL THEN 'Yes' END AS confirmed, i.invoice_no
                 FROM orders o LEFT JOIN vendors v ON v.id = o.vendor_id LEFT JOIN invoices i ON i.id = o.invoice_id
@@ -52,7 +52,7 @@ namespace HemStore.Services
                 new RCol[] { new("order_no", "Order", ColType.Text, 16), new("placed_at", "Placed", ColType.DateTime, 17), new("student_name", "Student", ColType.Text, 22),
                              new("student_id", "Student ID", ColType.Text, 11), new("student_class", "Class", ColType.Text, 9), new("school", "School", ColType.Text, 24),
                              new("items", "Items", ColType.Text, 36), new("qty", "Qty", ColType.Int, 7, true), new("amount", "Amount (₹)", ColType.Money, 13, true),
-                             new("status", "Status", ColType.Text, 15), new("vendor", "Vendor", ColType.Text, 22), new("city", "City", ColType.Text, 14), new("pincode", "PIN", ColType.Text, 9),
+                             new("status", "Status", ColType.Text, 15), new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 22), new("city", "City", ColType.Text, 14), new("pincode", "PIN", ColType.Text, 9),
                              new("delivered_at", "Delivered", ColType.DateTime, 17), new("days", "Days to deliver", ColType.Decimal, 10), new("received_by", "Received by", ColType.Text, 16),
                              new("confirmed", "Student confirmed", ColType.Text, 10), new("invoice_no", "Invoice", ColType.Text, 14) }),
 
@@ -81,24 +81,24 @@ namespace HemStore.Services
 
             new("cancelled", "Cancelled orders", "Orders", "tracking",
                 "Cancelled orders with the reason; the money went back to the student.", true, $@"
-                SELECT o.order_no, o.placed_at, o.updated_at AS cancelled_at, o.student_name, o.student_id, o.school, o.amount, v.business_name AS vendor, o.cancel_reason,
+                SELECT o.order_no, o.placed_at, o.updated_at AS cancelled_at, o.student_name, o.student_id, o.school, o.amount, v.business_name AS vendor, v.vendor_code, o.cancel_reason,
                        (SELECT e.by_role || coalesce(' · ' || e.by_name, '') FROM order_events e WHERE e.order_id = o.id AND e.status = 'Cancelled' ORDER BY e.at DESC LIMIT 1) AS cancelled_by
                 FROM orders o LEFT JOIN vendors v ON v.id = o.vendor_id
                 WHERE o.status = 'Cancelled' AND {In("o.placed_at")} ORDER BY o.placed_at",
                 new RCol[] { new("order_no", "Order", ColType.Text, 16), new("placed_at", "Placed", ColType.DateTime, 17), new("cancelled_at", "Cancelled", ColType.DateTime, 17),
                              new("student_name", "Student", ColType.Text, 22), new("student_id", "Student ID", ColType.Text, 11), new("school", "School", ColType.Text, 24),
-                             new("amount", "Amount refunded (₹)", ColType.Money, 16, true), new("vendor", "Vendor", ColType.Text, 20), new("cancel_reason", "Reason", ColType.Text, 36),
+                             new("amount", "Amount refunded (₹)", ColType.Money, 16, true), new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 20), new("cancel_reason", "Reason", ColType.Text, 36),
                              new("cancelled_by", "Cancelled by", ColType.Text, 20) }),
 
             // ------------------------------------------------------------ vendors
             new("vendors", "Vendor list (full details)", "Vendors", "vendors",
                 "Every shop with contact, GST, PAN, bank, delivery area, status and documents.", false, @"
-                SELECT v.id, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.pincode, v.city, v.state, v.pin_from, v.pin_to, v.delivery_days, v.categories,
+                SELECT v.id, v.vendor_code, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.pincode, v.city, v.state, v.pin_from, v.pin_to, v.delivery_days, v.categories,
                        v.bank_name, v.bank_account, v.bank_ifsc, v.status, v.applied_at, v.reviewed_at, v.reviewed_by, v.review_note, v.last_login_at,
                        (SELECT count(*) FROM products p WHERE p.vendor_id = v.id AND p.status = 'Live')::int AS live_products,
                        (SELECT count(*) FROM vendor_documents d WHERE d.vendor_id = v.id)::int AS documents
                 FROM vendors v ORDER BY v.business_name",
-                new RCol[] { new("business_name", "Shop", ColType.Text, 26), new("owner_name", "Owner", ColType.Text, 20), new("email", "Email", ColType.Text, 26),
+                new RCol[] { new("vendor_code", "Vendor code", ColType.Text, 12), new("business_name", "Shop", ColType.Text, 26), new("owner_name", "Owner", ColType.Text, 20), new("email", "Email", ColType.Text, 26),
                              new("phone", "Phone", ColType.Text, 13), new("gstin", "GSTIN", ColType.Text, 18), new("pan", "PAN", ColType.Text, 12), new("address", "Address", ColType.Text, 34),
                              new("pincode", "Shop PIN", ColType.Text, 9), new("city", "City", ColType.Text, 14), new("state", "State", ColType.Text, 16), new("pin_from", "PIN from", ColType.Text, 9), new("pin_to", "PIN to", ColType.Text, 9), new("delivery_days", "Delivery time", ColType.Text, 11),
                              new("categories", "Sells", ColType.Text, 28), new("bank_name", "Bank account name", ColType.Text, 22), new("bank_account", "Account number", ColType.Text, 20),
@@ -108,7 +108,7 @@ namespace HemStore.Services
 
             new("vendor-orders", "Vendor-wise orders", "Vendors", "vendors",
                 "Orders given to each vendor, how many they delivered and how fast.", true, $@"
-                SELECT v.business_name AS vendor, v.city, v.status AS vendor_status,
+                SELECT v.business_name AS vendor, v.vendor_code, v.city, v.status AS vendor_status,
                        count(o.id)::int AS given,
                        count(o.id) FILTER (WHERE o.status IN {Open})::int AS open,
                        count(o.id) FILTER (WHERE o.status = 'Delivered')::int AS delivered,
@@ -119,7 +119,7 @@ namespace HemStore.Services
                 FROM vendors v LEFT JOIN orders o ON o.vendor_id = v.id AND {In("o.placed_at")}
                 WHERE v.status IN ('Active', 'Suspended')
                 GROUP BY v.id, v.business_name, v.city, v.status ORDER BY given DESC, v.business_name",
-                new RCol[] { new("vendor", "Vendor", ColType.Text, 26), new("city", "City", ColType.Text, 14), new("vendor_status", "Shop status", ColType.Text, 11),
+                new RCol[] { new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 26), new("city", "City", ColType.Text, 14), new("vendor_status", "Shop status", ColType.Text, 11),
                              new("given", "Orders given", ColType.Int, 12, true), new("open", "On the way", ColType.Int, 11, true), new("delivered", "Delivered", ColType.Int, 11, true),
                              new("cancelled", "Cancelled", ColType.Int, 11, true), new("delivered_value", "Delivered value (₹)", ColType.Money, 17, true),
                              new("avg_days", "Avg days to deliver", ColType.Decimal, 14), new("confirmed", "Confirmed by students", ColType.Int, 14, true) }),
@@ -127,7 +127,7 @@ namespace HemStore.Services
             // ------------------------------------------------------------ payments
             new("vendor-payments", "Vendor-wise payment balance", "Payments", "payments|invoices",
                 "For each vendor, as of today: delivered, invoiced, approved, paid and still due.", false, @"
-                SELECT v.business_name AS vendor, v.bank_name, v.bank_account, v.bank_ifsc,
+                SELECT v.business_name AS vendor, v.vendor_code, v.bank_name, v.bank_account, v.bank_ifsc,
                        coalesce((SELECT sum(o.amount) FROM orders o WHERE o.vendor_id = v.id AND o.status = 'Delivered'), 0) AS delivered,
                        coalesce((SELECT sum(o.amount) FROM orders o WHERE o.vendor_id = v.id AND o.status = 'Delivered' AND o.invoice_id IS NULL), 0) AS not_invoiced,
                        coalesce((SELECT sum(i.amount) FROM invoices i WHERE i.vendor_id = v.id AND i.status = 'Submitted'), 0) AS to_check,
@@ -135,20 +135,20 @@ namespace HemStore.Services
                        coalesce((SELECT sum(i.amount) FROM invoices i WHERE i.vendor_id = v.id AND i.status = 'Paid'), 0) AS paid,
                        (SELECT max(i.paid_at) FROM invoices i WHERE i.vendor_id = v.id AND i.status = 'Paid') AS last_paid
                 FROM vendors v WHERE v.status IN ('Active', 'Suspended') ORDER BY v.business_name",
-                new RCol[] { new("vendor", "Vendor", ColType.Text, 26), new("bank_name", "Bank account name", ColType.Text, 22), new("bank_account", "Account number", ColType.Text, 20),
+                new RCol[] { new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 26), new("bank_name", "Bank account name", ColType.Text, 22), new("bank_account", "Account number", ColType.Text, 20),
                              new("bank_ifsc", "IFSC", ColType.Text, 13), new("delivered", "Delivered value (₹)", ColType.Money, 16, true), new("not_invoiced", "Not invoiced yet (₹)", ColType.Money, 16, true),
                              new("to_check", "Invoices to check (₹)", ColType.Money, 16, true), new("to_pay", "Approved, to pay (₹)", ColType.Money, 16, true),
                              new("paid", "Paid (₹)", ColType.Money, 16, true), new("last_paid", "Last payment", ColType.Date, 13) }),
 
             new("payments", "Invoices and payments", "Payments", "payments|invoices",
                 "Every vendor invoice sent in the period, who checked it, and how and when it was paid.", true, $@"
-                SELECT i.invoice_no, v.business_name AS vendor, v.gstin, i.invoice_date,
+                SELECT i.invoice_no, v.business_name AS vendor, v.vendor_code, v.gstin, i.invoice_date,
                        (SELECT count(*) FROM orders o WHERE o.invoice_id = i.id)::int AS orders, i.amount, i.status,
                        i.submitted_at, i.approved_by, i.approved_at, i.review_note, i.paid_at, i.pay_mode, i.utr, i.paid_by,
                        CASE WHEN i.paid_at IS NOT NULL THEN round((extract(epoch FROM (i.paid_at - i.submitted_at)) / 86400)::numeric, 1) END AS days
                 FROM invoices i JOIN vendors v ON v.id = i.vendor_id
                 WHERE {In("i.submitted_at")} ORDER BY i.submitted_at",
-                new RCol[] { new("invoice_no", "Invoice", ColType.Text, 16), new("vendor", "Vendor", ColType.Text, 24), new("gstin", "GSTIN", ColType.Text, 18),
+                new RCol[] { new("invoice_no", "Invoice", ColType.Text, 16), new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 24), new("gstin", "GSTIN", ColType.Text, 18),
                              new("invoice_date", "Invoice date", ColType.Date, 12), new("orders", "Orders", ColType.Int, 8, true), new("amount", "Amount (₹)", ColType.Money, 14, true),
                              new("status", "Status", ColType.Text, 11), new("submitted_at", "Sent", ColType.DateTime, 17), new("approved_by", "Checked by", ColType.Text, 16),
                              new("approved_at", "Checked on", ColType.DateTime, 17), new("review_note", "Note", ColType.Text, 22), new("paid_at", "Paid on", ColType.DateTime, 17),
@@ -156,17 +156,17 @@ namespace HemStore.Services
 
             new("paid", "Payments made", "Payments", "payments",
                 "Bank payments to vendors in the period, with UTR and bank details.", true, $@"
-                SELECT i.paid_at, v.business_name AS vendor, i.invoice_no, i.amount, i.pay_mode, i.utr, i.paid_by, v.bank_name, v.bank_account, v.bank_ifsc
+                SELECT i.paid_at, v.business_name AS vendor, v.vendor_code, i.invoice_no, i.amount, i.pay_mode, i.utr, i.paid_by, v.bank_name, v.bank_account, v.bank_ifsc
                 FROM invoices i JOIN vendors v ON v.id = i.vendor_id
                 WHERE i.status = 'Paid' AND {In("i.paid_at")} ORDER BY i.paid_at",
-                new RCol[] { new("paid_at", "Paid on", ColType.DateTime, 17), new("vendor", "Vendor", ColType.Text, 24), new("invoice_no", "Invoice", ColType.Text, 16),
+                new RCol[] { new("paid_at", "Paid on", ColType.DateTime, 17), new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 24), new("invoice_no", "Invoice", ColType.Text, 16),
                              new("amount", "Amount (₹)", ColType.Money, 14, true), new("pay_mode", "Mode", ColType.Text, 8), new("utr", "UTR", ColType.Text, 22), new("paid_by", "Paid by", ColType.Text, 16),
                              new("bank_name", "Bank account name", ColType.Text, 22), new("bank_account", "Account number", ColType.Text, 20), new("bank_ifsc", "IFSC", ColType.Text, 13) }),
 
             // ------------------------------------------------------------ products and stock
             new("stock", "Stock report", "Products & stock", "products",
                 "Stock left for every product, its value, what sold in the period, and stock alerts.", true, $@"
-                SELECT p.id, p.name, k.name AS category, coalesce(v.business_name, 'HEM') AS vendor, p.price, p.mrp, p.stock,
+                SELECT p.id, p.name, k.name AS category, coalesce(v.business_name, 'HEM') AS vendor, v.vendor_code, p.price, p.mrp, p.stock,
                        (p.price * p.stock) AS stock_value,
                        (SELECT coalesce(sum(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
                         WHERE oi.product_id = p.id AND o.status <> 'Cancelled' AND {In("o.placed_at")})::int AS sold,
@@ -175,21 +175,21 @@ namespace HemStore.Services
                        p.updated_at
                 FROM products p JOIN categories k ON k.id = p.category_id LEFT JOIN vendors v ON v.id = p.vendor_id
                 ORDER BY (p.stock = 0) DESC, p.stock, p.name",
-                new RCol[] { new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor", "Vendor", ColType.Text, 22),
+                new RCol[] { new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 22),
                              new("price", "Price (₹)", ColType.Money, 11), new("mrp", "MRP (₹)", ColType.Money, 11), new("stock", "Stock left", ColType.Int, 10, true),
                              new("stock_value", "Stock value (₹)", ColType.Money, 15, true), new("sold", "Sold in period", ColType.Int, 12, true), new("status", "Status", ColType.Text, 10),
                              new("alert", "Alert", ColType.Text, 13), new("updated_at", "Last changed", ColType.Date, 13) }),
 
             new("product-sales", "Product-wise sales", "Products & stock", "products",
                 "Which products students ordered most in the period.", true, $@"
-                SELECT oi.product_id AS id, oi.name, k.name AS category, coalesce(v.business_name, 'HEM') AS vendor,
+                SELECT oi.product_id AS id, oi.name, k.name AS category, coalesce(v.business_name, 'HEM') AS vendor, v.vendor_code,
                        count(DISTINCT o.id)::int AS orders, sum(oi.qty)::int AS qty, sum(oi.qty * oi.price) AS amount,
                        sum(oi.qty) FILTER (WHERE o.status = 'Delivered')::int AS delivered
                 FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN products p ON p.id = oi.product_id
                 JOIN categories k ON k.id = p.category_id LEFT JOIN vendors v ON v.id = p.vendor_id
                 WHERE o.status <> 'Cancelled' AND {In("o.placed_at")}
-                GROUP BY oi.product_id, oi.name, k.name, v.business_name ORDER BY qty DESC",
-                new RCol[] { new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor", "Vendor", ColType.Text, 22),
+                GROUP BY oi.product_id, oi.name, k.name, v.business_name, v.vendor_code ORDER BY qty DESC",
+                new RCol[] { new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor_code", "Vendor code", ColType.Text, 12), new("vendor", "Vendor", ColType.Text, 22),
                              new("orders", "Orders", ColType.Int, 9, true), new("qty", "Qty ordered", ColType.Int, 11, true), new("delivered", "Qty delivered", ColType.Int, 12, true),
                              new("amount", "Amount (₹)", ColType.Money, 14, true) }),
 
