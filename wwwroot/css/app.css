@@ -142,3 +142,22 @@ label.btn { cursor: pointer; }
 .t.perm input[type=checkbox]:disabled { cursor: not-allowed; opacity: .4; }
 .t.perm tr.grp-row td { background: var(--bg); font-size: .72rem; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 8px; padding-bottom: 8px; }
 .perm-wrap.off { opacity: .45; pointer-events: none; }
+
+/* ---------------- vendor invoice: PDF, image or camera ---------------- */
+.inv-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.inv-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 14px 10px; border: 2px dashed var(--line); border-radius: 14px; background: var(--card); cursor: pointer; font: inherit; color: var(--ink); }
+.inv-opt:hover, .inv-opt:focus-visible { border-color: var(--blue); background: var(--blue-soft); }
+.inv-opt .ico { width: 26px; height: 26px; color: var(--blue); }
+.inv-opt span { font-size: .76rem; color: var(--muted); }
+.inv-preview { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.inv-preview img { width: 140px; max-height: 190px; object-fit: contain; border-radius: 10px; background: var(--bg); flex: 0 0 auto; }
+.inv-pdf { width: 90px; height: 110px; border-radius: 10px; background: var(--red-soft); color: #A62525; display: grid; place-items: center; align-content: center; gap: 4px; flex: 0 0 auto; }
+.inv-photo { display: block; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; max-height: 420px; }
+.inv-photo img { width: 100%; display: block; object-fit: contain; max-height: 420px; background: var(--bg); }
+.cam-modal { position: fixed; inset: 0; z-index: 100; background: rgba(20, 12, 40, .72); display: grid; place-items: center; padding: 16px; }
+.cam-box { background: var(--card); border-radius: 18px; padding: 16px; width: min(720px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.cam-box video, .cam-box canvas { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 12px; background: #000; }
+@media (max-width: 600px) { .inv-opts { grid-template-columns: 1fr; } .inv-opt { flex-direction: row; text-align: left; } }
+
+/* Sr. No. column */
+.t th.sr, .t td.sr { width: 64px; text-align: center; color: var(--muted); }

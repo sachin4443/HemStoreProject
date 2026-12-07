@@ -662,7 +662,7 @@ namespace HemStore.Controllers
             var list = await c.QueryAsync(@"
                 SELECT i.id, i.vendor_id, v.business_name AS vendor, v.gstin, v.bank_name, right(v.bank_account, 4) AS account_last4, v.bank_ifsc,
                        i.invoice_no, i.invoice_date, i.amount, i.status, i.review_note, i.submitted_at, i.approved_at, i.approved_by,
-                       i.pay_mode, i.utr, i.paid_at, i.paid_by, (i.file_name IS NOT NULL) AS has_file,
+                       i.pay_mode, i.utr, i.paid_at, i.paid_by, (i.file_name IS NOT NULL) AS has_file, lower(substring(i.file_name from '\.[a-z]+$')) AS file_ext,
                        (SELECT json_agg(json_build_object('id', o.id, 'no', o.order_no, 'amount', o.amount, 'deliveredAt', o.delivered_at,
                                                           'proof', o.proof_file IS NOT NULL, 'receivedBy', o.received_by) ORDER BY o.id)
                         FROM orders o WHERE o.invoice_id = i.id) AS orders
@@ -677,14 +677,18 @@ namespace HemStore.Controllers
             return Ok(new { success = true, invoices = list, kpi = k });
         }
 
+        /// <summary>The invoice file (PDF or photo). ?download=1 saves it instead of opening it.</summary>
         [HttpGet("invoices/{id:int}/file")]
         [AdminPerm("invoices|payments")]
-        public async Task<IActionResult> InvoiceFile(int id)
+        public async Task<IActionResult> InvoiceFile(int id, bool download = false)
         {
             await using var c = await _db.OpenAsync();
-            string? file = await c.ExecuteScalarAsync<string?>("SELECT file_name FROM invoices WHERE id = @id", new { id });
-            var path = _files.PathOf("invoices", file);
-            return path == null ? NotFound() : PhysicalFile(path, "application/pdf");
+            var inv = await c.QueryFirstOrDefaultAsync<(string? FileName, string InvoiceNo, string Vendor)>(
+                "SELECT i.file_name, i.invoice_no, v.business_name FROM invoices i JOIN vendors v ON v.id = i.vendor_id WHERE i.id = @id", new { id });
+            var path = _files.PathOf("invoices", inv.FileName);
+            if (path == null) return NotFound();
+            return download ? PhysicalFile(path, FileStore.ContentType(path), FileStore.DownloadName("Invoice " + inv.Vendor + " " + inv.InvoiceNo, path))
+                            : PhysicalFile(path, FileStore.ContentType(path));
         }
 
         [HttpPost("invoices/{id:int}/review")]
@@ -790,7 +794,7 @@ namespace HemStore.Controllers
             return Ok(new
             {
                 success = true, r.Key, r.Title, r.About, r.UsesDates, from = f.ToString("yyyy-MM-dd"), to = t.ToString("yyyy-MM-dd"), export = CanExport(r),
-                columns = r.Cols.Select(x => new { x.Field, x.Header, type = ReportService.TypeName(x.Type) }),
+                columns = ReportService.ColumnsOf(r).Select(x => new { x.Field, x.Header, type = ReportService.TypeName(x.Type) }),
                 rows = res.Rows,
                 totals = res.Totals, cut = res.Cut
             });
@@ -807,7 +811,7 @@ namespace HemStore.Controllers
             if (r.UsesDates) notes.Add($"Period: {f:dd-MM-yyyy} to {t:dd-MM-yyyy}");
             else notes.Add("As of " + ExcelWriter.ShowTime(DateTime.UtcNow).ToString("dd-MM-yyyy"));
             notes.Add($"Downloaded by {MyName} on {ExcelWriter.ShowTime(DateTime.UtcNow):dd-MM-yyyy HH:mm} · {res.Rows.Count} rows" + (res.Cut ? $" (first {ReportService.MaxRows} only)" : ""));
-            byte[] file = ExcelWriter.Build(r.Title, "HEM-Store · " + r.Title, notes, r.Cols.Select(x => new ExcelWriter.Col(x.Header, x.Type, x.Width)).ToList(), res.Rows, res.Totals);
+            byte[] file = ExcelWriter.Build(r.Title, "HEM-Store · " + r.Title, notes, ReportService.ColumnsOf(r).Select(x => new ExcelWriter.Col(x.Header, x.Type, x.Width)).ToList(), res.Rows, res.Totals);
             await using (var c = await _db.OpenAsync()) await LogAsync(c, "Report downloaded", r.Title + (r.UsesDates ? $" · {f:dd-MM-yyyy} to {t:dd-MM-yyyy}" : ""));
             string name = $"HEM-Store-{r.Key}-{(r.UsesDates ? f.ToString("yyyyMMdd") + "-" + t.ToString("yyyyMMdd") : DateTime.Now.ToString("yyyyMMdd"))}.xlsx";
             return File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);

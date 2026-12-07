@@ -329,7 +329,7 @@ namespace HemStore.Controllers
         {
             await using var c = await _db.OpenAsync();
             var ready = await c.QueryAsync<OrderService.OrderRow>(OrderService.ListSql + " WHERE o.vendor_id = @id AND o.status = 'Delivered' AND o.invoice_id IS NULL ORDER BY o.delivered_at", new { id = VendorId });
-            var invoices = await c.QueryAsync(@"SELECT i.id, i.invoice_no, i.invoice_date, i.amount, i.status, i.review_note, i.submitted_at, i.approved_at, i.pay_mode, i.utr, i.paid_at,
+            var invoices = await c.QueryAsync(@"SELECT i.id, lower(substring(i.file_name from '\.[a-z]+$')) AS file_ext, i.invoice_no, i.invoice_date, i.amount, i.status, i.review_note, i.submitted_at, i.approved_at, i.pay_mode, i.utr, i.paid_at,
                                                        (SELECT string_agg(o.order_no, ', ' ORDER BY o.id) FROM orders o WHERE o.invoice_id = i.id) AS orders
                                                 FROM invoices i WHERE i.vendor_id = @id ORDER BY i.submitted_at DESC", new { id = VendorId });
             var bank = await c.QuerySingleAsync("SELECT bank_name, right(bank_account, 4) AS account_last4, bank_ifsc FROM vendors WHERE id = @id", new { id = VendorId });
@@ -348,7 +348,8 @@ namespace HemStore.Controllers
                 throw new StoreException("Please choose the invoice date.");
             var ids = (f.OrderIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.TryParse(x, out var v) ? v : 0).Where(x => x > 0).Distinct().ToArray();
             if (ids.Length == 0) throw new StoreException("Choose at least one delivered order.");
-            string file = await _files.SaveAsync(f.File, "invoices", FileStore.Kind.Pdf, "invoice PDF");
+            // PDF, an image file, or a photo taken with the camera (sent as JPG); checked by the file's first bytes, 5 MB at most.
+            string file = await _files.SaveAsync(f.File, "invoices", FileStore.Kind.InvoiceFile, "invoice");
 
             await using var c = await _db.OpenAsync();
             await using var tx = await c.BeginTransactionAsync();
@@ -366,12 +367,14 @@ namespace HemStore.Controllers
         }
 
         [HttpGet("invoices/{id:int}/file")]
-        public async Task<IActionResult> InvoiceFile(int id)
+        public async Task<IActionResult> InvoiceFile(int id, bool download = false)
         {
             await using var c = await _db.OpenAsync();
-            string? file = await c.ExecuteScalarAsync<string?>("SELECT file_name FROM invoices WHERE id = @id AND vendor_id = @vid", new { id, vid = VendorId });
-            var path = _files.PathOf("invoices", file);
-            return path == null ? NotFound() : PhysicalFile(path, "application/pdf");
+            var inv = await c.QueryFirstOrDefaultAsync<(string? FileName, string InvoiceNo)>("SELECT file_name, invoice_no FROM invoices WHERE id = @id AND vendor_id = @vid", new { id, vid = VendorId });
+            var path = _files.PathOf("invoices", inv.FileName);
+            if (path == null) return NotFound();
+            return download ? PhysicalFile(path, FileStore.ContentType(path), FileStore.DownloadName("Invoice " + inv.InvoiceNo, path))
+                            : PhysicalFile(path, FileStore.ContentType(path));
         }
     }
 }

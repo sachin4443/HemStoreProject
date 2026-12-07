@@ -98,7 +98,7 @@ namespace HemStore.Services
                        (SELECT count(*) FROM products p WHERE p.vendor_id = v.id AND p.status = 'Live')::int AS live_products,
                        (SELECT count(*) FROM vendor_documents d WHERE d.vendor_id = v.id)::int AS documents
                 FROM vendors v ORDER BY v.business_name",
-                new RCol[] { new("id", "Vendor ID", ColType.Int, 9), new("business_name", "Shop", ColType.Text, 26), new("owner_name", "Owner", ColType.Text, 20), new("email", "Email", ColType.Text, 26),
+                new RCol[] { new("business_name", "Shop", ColType.Text, 26), new("owner_name", "Owner", ColType.Text, 20), new("email", "Email", ColType.Text, 26),
                              new("phone", "Phone", ColType.Text, 13), new("gstin", "GSTIN", ColType.Text, 18), new("pan", "PAN", ColType.Text, 12), new("address", "Address", ColType.Text, 34),
                              new("city", "City", ColType.Text, 14), new("pin_from", "PIN from", ColType.Text, 9), new("pin_to", "PIN to", ColType.Text, 9), new("delivery_days", "Delivery time", ColType.Text, 11),
                              new("categories", "Sells", ColType.Text, 28), new("bank_name", "Bank account name", ColType.Text, 22), new("bank_account", "Account number", ColType.Text, 20),
@@ -175,7 +175,7 @@ namespace HemStore.Services
                        p.updated_at
                 FROM products p JOIN categories k ON k.id = p.category_id LEFT JOIN vendors v ON v.id = p.vendor_id
                 ORDER BY (p.stock = 0) DESC, p.stock, p.name",
-                new RCol[] { new("id", "ID", ColType.Int, 7), new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor", "Vendor", ColType.Text, 22),
+                new RCol[] { new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor", "Vendor", ColType.Text, 22),
                              new("price", "Price (₹)", ColType.Money, 11), new("mrp", "MRP (₹)", ColType.Money, 11), new("stock", "Stock left", ColType.Int, 10, true),
                              new("stock_value", "Stock value (₹)", ColType.Money, 15, true), new("sold", "Sold in period", ColType.Int, 12, true), new("status", "Status", ColType.Text, 10),
                              new("alert", "Alert", ColType.Text, 13), new("updated_at", "Last changed", ColType.Date, 13) }),
@@ -189,7 +189,7 @@ namespace HemStore.Services
                 JOIN categories k ON k.id = p.category_id LEFT JOIN vendors v ON v.id = p.vendor_id
                 WHERE o.status <> 'Cancelled' AND {In("o.placed_at")}
                 GROUP BY oi.product_id, oi.name, k.name, v.business_name ORDER BY qty DESC",
-                new RCol[] { new("id", "ID", ColType.Int, 7), new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor", "Vendor", ColType.Text, 22),
+                new RCol[] { new("name", "Product", ColType.Text, 30), new("category", "Category", ColType.Text, 16), new("vendor", "Vendor", ColType.Text, 22),
                              new("orders", "Orders", ColType.Int, 9, true), new("qty", "Qty ordered", ColType.Int, 11, true), new("delivered", "Qty delivered", ColType.Int, 12, true),
                              new("amount", "Amount (₹)", ColType.Money, 14, true) }),
 
@@ -262,6 +262,12 @@ namespace HemStore.Services
             ColType.Int => "int", ColType.Money => "money", ColType.Decimal => "decimal", ColType.Date => "date", ColType.DateTime => "datetime", _ => "text"
         };
 
+        /// <summary>Sr. No. (1, 2, 3 ...) in the order of the rows: the first column of every report, on the page and in Excel.</summary>
+        public static readonly RCol SrNo = new("sr_no", "Sr. No.", ColType.Int, 8);
+
+        /// <summary>The columns as shown and exported: Sr. No. first, then the report's own columns.</summary>
+        public static RCol[] ColumnsOf(Report r) => new[] { SrNo }.Concat(r.Cols).ToArray();
+
         public record Result(Report Report, DateTime From, DateTime To, List<object?[]> Rows, object?[]? Totals, bool Cut);
 
         private readonly Db _db;
@@ -276,15 +282,20 @@ namespace HemStore.Services
             foreach (IDictionary<string, object?> d in raw)
             {
                 if (rows.Count >= MaxRows) { cut = true; break; }
-                rows.Add(r.Cols.Select(col => d.TryGetValue(col.Field, out var v) && v is not DBNull ? v : null).ToArray());
+                var row = new object?[r.Cols.Length + 1];
+                row[0] = rows.Count + 1;   // Sr. No.
+                for (int i = 0; i < r.Cols.Length; i++)
+                    row[i + 1] = d.TryGetValue(r.Cols[i].Field, out var v) && v is not DBNull ? v : null;
+                rows.Add(row);
             }
             object?[]? totals = null;
             if (r.Cols.Any(x => x.Sum) && rows.Count > 0)
             {
-                totals = new object?[r.Cols.Length];
+                var cols = ColumnsOf(r);
+                totals = new object?[cols.Length];
                 totals[0] = "Total";
-                for (int i = 1; i < r.Cols.Length; i++)
-                    if (r.Cols[i].Sum) totals[i] = rows.Sum(x => x[i] == null ? 0m : Convert.ToDecimal(x[i]));
+                for (int i = 1; i < cols.Length; i++)
+                    if (cols[i].Sum) totals[i] = rows.Sum(x => x[i] == null ? 0m : Convert.ToDecimal(x[i]));
             }
             return new Result(r, from, to, rows, totals, cut);
         }

@@ -44,6 +44,16 @@ Excel (.xlsx) download: order summary (placed, sent to vendors, delivered to stu
 orders, orders by status, day-wise, cancelled orders, vendor list with full details, vendor-wise
 orders, vendor-wise payment balance, invoices and payments, payments made, stock, product-wise and
 category-wise sales, student-wise, school-wise and wallet transactions. Dates are India days.
+Every report and list starts with a Sr. No. column (1, 2, 3 … in the order shown); database IDs are not
+shown or exported.
+
+## Vendor invoices
+
+Vendors add the invoice file in one of three ways: **Upload PDF**, **Upload image** (JPG, JPEG, PNG) or
+**Take a photo** (phones open their camera; computers use the webcam, which browsers allow only on
+https or localhost, otherwise the vendor chooses a photo instead). Photos are shrunk in the browser,
+shown for a check before sending, and checked again on the server by their first bytes (5 MB at most).
+Admins and the vendor can open or download the file.
 
 ## How the two sites talk
 
