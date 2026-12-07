@@ -130,6 +130,8 @@ wwwroot/                   index.html, css/, js/ (core, auth, student, vendor, a
 - **PIN code → city and state:** when the shop PIN code is typed, the page calls `GET /api/pincode/{pin}`.
   The server asks India Post (`https://api.postalpincode.in`, can be changed with `HemStore:PincodeApi`) and keeps the answer for 7 days.
   The IIS server needs internet access to that site. If the lookup fails, the vendor types city and state by hand.
+- The same lookup works on every PIN code field: student delivery address, vendor registration, admin vendor edit;
+  the "deliver from / to" PIN fields show the place under the box.
 
 ## Vendor code
 

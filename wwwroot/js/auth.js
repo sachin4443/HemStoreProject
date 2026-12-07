@@ -101,8 +101,8 @@ VIEWS['v-register'] = function () {
   var bar = '<div class="reg-steps">' + REG_STEPS.map(function (n, i) {
     return '<div class="' + (i + 1 < step ? 'done' : i + 1 === step ? 'on' : '') + '"><i>' + (i + 1 < step ? '✓' : i + 1) + '</i>' + n + '</div>';
   }).join('') + '</div>';
-  function f(id, label, type, extra) {
-    return '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="' + (type || 'text') + '" ' + (extra || '') + '></div>';
+  function f(id, label, type, extra, noteId) {
+    return '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="' + (type || 'text') + '" ' + (extra || '') + '>' + (noteId ? '<span class="help" id="' + noteId + '"></span>' : '') + '</div>';
   }
   var docs = [['rgGst', 'GST certificate', 'image/*,application/pdf'], ['rgPan', 'PAN card', 'image/*,application/pdf'], ['rgCheque', 'Cancelled cheque', 'image/*,application/pdf'], ['rgShop', 'Shop photo (outside)', 'image/*']];
   var body =
@@ -111,14 +111,14 @@ VIEWS['v-register'] = function () {
       f('rgPhone', 'Mobile number *', 'tel', 'inputmode="numeric" maxlength="10" data-only="digits" placeholder="10 digits" autocomplete="tel-national" required') + f('rgEmail', 'Email (used to log in) *', 'email', 'maxlength="150" autocomplete="email" required') +
       f('rgGstin', 'GSTIN *', 'text', 'maxlength="15" data-only="alnum" placeholder="e.g. 09ABCDE1234F1Z5" style="text-transform:uppercase" required') + f('rgPanNo', 'PAN *', 'text', 'maxlength="10" data-only="alnum" placeholder="e.g. ABCDE1234F" style="text-transform:uppercase" required') + '</div>' +
       f('rgAddr', 'Shop address (shop no., street, area) *', 'text', 'maxlength="300" autocomplete="street-address" required') +
-      '<div class="grid3"><div class="field"><label for="rgPin">Shop PIN code *</label><input class="input" id="rgPin" type="text" inputmode="numeric" maxlength="6" data-only="digits" placeholder="6 digits" autocomplete="postal-code" required><span class="help" id="rgPinNote">City and state fill in from the PIN code.</span></div>' +
+      '<div class="grid3"><div class="field"><label for="rgPin">Shop PIN code *</label><input class="input" id="rgPin" type="text" inputmode="numeric" maxlength="6" data-only="digits" placeholder="6 digits" autocomplete="postal-code" data-pin="rgCity,rgState,rgPinNote" required><span class="help" id="rgPinNote">City and state fill in from the PIN code.</span></div>' +
         f('rgCity', 'City / district *', 'text', 'maxlength="80" data-only="place" required') + f('rgState', 'State *', 'text', 'maxlength="60" data-only="place" required') + '</div>' +
       '<div class="field"><label>What will you sell?</label><div class="filters" id="rgCats">' + REG_CATS.map(function (c) { return '<label class="chip"><input type="checkbox" value="' + esc(c) + '" hidden>' + esc(c) + '</label>'; }).join('') + '</div></div>' +
       '<div class="grid2">' + pwField('rgPass', 'Password for your shop login *', 'new-password') + pwField('rgPass2', 'Confirm password *', 'new-password') + '</div>' +
       '<span class="help">8+ characters, with letters and numbers.</span>' +
     '</section>' +
     '<section data-step="2"' + (step === 2 ? '' : ' hidden') + '>' +
-      '<div class="grid2">' + f('rgPinFrom', 'Deliver from PIN code *', 'text', 'inputmode="numeric" maxlength="6" data-only="digits" required') + f('rgPinTo', 'Deliver to PIN code *', 'text', 'inputmode="numeric" maxlength="6" data-only="digits" required') + '</div>' +
+      '<div class="grid2">' + f('rgPinFrom', 'Deliver from PIN code *', 'text', 'inputmode="numeric" maxlength="6" data-only="digits" data-pin=",,rgPinFromNote" required', 'rgPinFromNote') + f('rgPinTo', 'Deliver to PIN code *', 'text', 'inputmode="numeric" maxlength="6" data-only="digits" data-pin=",,rgPinToNote" required', 'rgPinToNote') + '</div>' +
       '<span class="help">Orders from students in this PIN range come to you.</span>' +
       '<div class="field"><label>Delivery time</label><div class="filters" id="rgDays">' + ['1-2 days', '3-5 days', '5-7 days'].map(function (d, i) { return '<label class="chip' + (i === 1 ? ' on' : '') + '"><input type="radio" name="rgDays" value="' + d + '"' + (i === 1 ? ' checked' : '') + ' hidden>' + d + '</label>'; }).join('') + '</div></div>' +
       '<div class="grid2">' + f('rgBank', 'Account holder name (as in bank) *', 'text', 'maxlength="150" data-only="person" required') + f('rgIfsc', 'IFSC *', 'text', 'maxlength="11" data-only="alnum" placeholder="e.g. SBIN0001234" style="text-transform:uppercase" required') +
@@ -153,7 +153,7 @@ function regShow(step) {
   submit.innerHTML = step < 4 ? 'Next ' + I('arrow') : I('send') + ' Submit for approval';
   document.getElementById('rgError').hidden = true;
   if (step === 2) { /* start the delivery range at the shop's own PIN */
-    ['rgPinFrom', 'rgPinTo'].forEach(function (id) { var i = document.getElementById(id); if (!i.value) i.value = val('rgPin'); });
+    ['rgPinFrom', 'rgPinTo'].forEach(function (id) { var i = document.getElementById(id); if (!i.value) { i.value = val('rgPin'); pinLookup(i); } });
   }
   if (step === 4) regReview();
   window.scrollTo(0, 0);
@@ -269,19 +269,23 @@ document.addEventListener('input', function (e) {
   }
   if (t.classList && t.classList.contains('bad')) t.classList.remove('bad');
   var pin = t.getAttribute && t.getAttribute('data-pin');
-  if (t.id === 'rgPin') pinLookup(t, 'rgCity', 'rgState', 'rgPinNote');
-  else if (pin) pinLookup(t, pin.split(',')[0], pin.split(',')[1], pin.split(',')[2]);
+  if (pin) pinLookup(t);
 });
 
-/* PIN code → city and state, through our server (India Post data). The fields stay editable if the lookup fails. */
+/* PIN code → city and state, through our server (India Post data). The fields stay editable if the lookup fails.
+   Any input with data-pin="cityId,stateId,noteId" gets this. With no city/state ids (",,noteId") it only shows
+   the place under the field, e.g. for the "deliver from / to" PIN range. */
 var PIN_CACHE = {};
-function pinLookup(input, cityId, stateId, noteId) {
+function pinLookup(input) {
+  var ids = (input.getAttribute('data-pin') || '').split(','), cityId = ids[0], stateId = ids[1], noteId = ids[2];
+  var fills = !!(cityId || stateId);
   var pin = input.value;
   var note = document.getElementById(noteId);
   var say = function (m, cls) { if (note) { note.textContent = m; note.className = 'help ' + (cls || ''); } };
-  if (!/^\d{6}$/.test(pin)) { say(pin.length ? 'Enter all 6 digits.' : 'City and state fill in from the PIN code.'); return; }
+  if (!/^\d{6}$/.test(pin)) { say(pin.length ? 'Enter all 6 digits.' : fills ? 'City and state fill in from the PIN code.' : ''); return; }
   if (!/^[1-9]/.test(pin)) { say('A PIN code cannot start with 0.', 'err'); return; }
   var put = function (j) {
+    if (!fills) { say('📍 ' + j.city + ', ' + j.state, 'ok'); return; }
     if (document.getElementById(cityId)) document.getElementById(cityId).value = j.city;
     if (document.getElementById(stateId)) document.getElementById(stateId).value = j.state;
     ['bad'].forEach(function (c) { [cityId, stateId].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove(c); }); });
@@ -297,3 +301,14 @@ function pinLookup(input, cityId, stateId, noteId) {
     say((x && x.message) || 'Could not find this PIN code. Please type the city and state.', 'err');
   });
 }
+/* A form that opens with a PIN already typed (saved address, editing a shop) looks up the place straight away;
+   city and state already there are not overwritten. */
+new MutationObserver(function () {
+  document.querySelectorAll('input[data-pin]:not([data-pin-seen])').forEach(function (i) {
+    i.setAttribute('data-pin-seen', '1');
+    if (!/^[1-9]\d{5}$/.test(i.value)) return;
+    var ids = i.getAttribute('data-pin').split(','), c = document.getElementById(ids[0]), s = document.getElementById(ids[1]);
+    if (c && s && c.value && s.value) { var n = document.getElementById(ids[2]); if (n) n.textContent = ''; return; }
+    pinLookup(i);
+  });
+}).observe(document.documentElement, { childList: true, subtree: true });
