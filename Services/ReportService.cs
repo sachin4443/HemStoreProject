@@ -93,14 +93,14 @@ namespace HemStore.Services
             // ------------------------------------------------------------ vendors
             new("vendors", "Vendor list (full details)", "Vendors", "vendors",
                 "Every shop with contact, GST, PAN, bank, delivery area, status and documents.", false, @"
-                SELECT v.id, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.city, v.pin_from, v.pin_to, v.delivery_days, v.categories,
+                SELECT v.id, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.pincode, v.city, v.state, v.pin_from, v.pin_to, v.delivery_days, v.categories,
                        v.bank_name, v.bank_account, v.bank_ifsc, v.status, v.applied_at, v.reviewed_at, v.reviewed_by, v.review_note, v.last_login_at,
                        (SELECT count(*) FROM products p WHERE p.vendor_id = v.id AND p.status = 'Live')::int AS live_products,
                        (SELECT count(*) FROM vendor_documents d WHERE d.vendor_id = v.id)::int AS documents
                 FROM vendors v ORDER BY v.business_name",
                 new RCol[] { new("business_name", "Shop", ColType.Text, 26), new("owner_name", "Owner", ColType.Text, 20), new("email", "Email", ColType.Text, 26),
                              new("phone", "Phone", ColType.Text, 13), new("gstin", "GSTIN", ColType.Text, 18), new("pan", "PAN", ColType.Text, 12), new("address", "Address", ColType.Text, 34),
-                             new("city", "City", ColType.Text, 14), new("pin_from", "PIN from", ColType.Text, 9), new("pin_to", "PIN to", ColType.Text, 9), new("delivery_days", "Delivery time", ColType.Text, 11),
+                             new("pincode", "Shop PIN", ColType.Text, 9), new("city", "City", ColType.Text, 14), new("state", "State", ColType.Text, 16), new("pin_from", "PIN from", ColType.Text, 9), new("pin_to", "PIN to", ColType.Text, 9), new("delivery_days", "Delivery time", ColType.Text, 11),
                              new("categories", "Sells", ColType.Text, 28), new("bank_name", "Bank account name", ColType.Text, 22), new("bank_account", "Account number", ColType.Text, 20),
                              new("bank_ifsc", "IFSC", ColType.Text, 13), new("status", "Status", ColType.Text, 11), new("applied_at", "Applied", ColType.Date, 12),
                              new("reviewed_at", "Reviewed", ColType.Date, 12), new("reviewed_by", "Reviewed by", ColType.Text, 16), new("review_note", "Note", ColType.Text, 24),

@@ -352,7 +352,7 @@ namespace HemStore.Controllers
         {
             await using var c = await _db.OpenAsync();
             var list = await c.QueryAsync(@"
-                SELECT v.id, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.city, v.pin_from, v.pin_to, v.delivery_days, v.categories,
+                SELECT v.id, v.business_name, v.owner_name, v.email, v.phone, v.gstin, v.pan, v.address, v.pincode, v.city, v.state, v.pin_from, v.pin_to, v.delivery_days, v.categories,
                        v.bank_name, right(v.bank_account, 4) AS account_last4, v.bank_ifsc, v.status, v.review_note, v.applied_at, v.reviewed_at,
                        (SELECT count(*) FROM orders o WHERE o.vendor_id = v.id AND o.status <> 'Cancelled')::int AS orders,
                        (SELECT count(*) FROM orders o WHERE o.vendor_id = v.id AND o.status = 'Delivered')::int AS delivered,
@@ -397,7 +397,7 @@ namespace HemStore.Controllers
         {
             await using var c = await _db.OpenAsync();
             var v = await c.QueryFirstOrDefaultAsync(@"
-                SELECT id, business_name, owner_name, email, phone, gstin, pan, address, city, pin_from, pin_to, delivery_days, categories,
+                SELECT id, business_name, owner_name, email, phone, gstin, pan, address, pincode, city, state, pin_from, pin_to, delivery_days, categories,
                        bank_name, bank_account, bank_ifsc, status, review_note, applied_at, reviewed_at, reviewed_by, last_login_at,
                        (locked_until > now()) AS locked
                 FROM vendors WHERE id = @id", new { id });
@@ -436,6 +436,7 @@ namespace HemStore.Controllers
         {
             public string? BusinessName { get; set; } public string? OwnerName { get; set; } public string? Email { get; set; } public string? Phone { get; set; }
             public string? Gstin { get; set; } public string? Pan { get; set; } public string? Address { get; set; } public string? City { get; set; }
+            public string? Pincode { get; set; } public string? State { get; set; }
             public int PinFrom { get; set; } public int PinTo { get; set; } public string? DeliveryDays { get; set; } public string? Categories { get; set; }
             public string? BankName { get; set; } public string? BankAccount { get; set; } public string? BankIfsc { get; set; }
         }
@@ -453,22 +454,24 @@ namespace HemStore.Controllers
         public async Task<IActionResult> EditVendor(int id, [FromBody] VendorEditDto m)
         {
             if (m == null) throw new StoreException("Invalid request.");
-            string business = Field(m.BusinessName, "shop / business name");
-            string owner = Field(m.OwnerName, "owner's name", 2, 100);
+            string business = VendorController.Letters(m.BusinessName, "business name", 2, 120);
+            string owner = VendorController.Letters(m.OwnerName, "owner name", 2, 100);
             string email = AuthController.CleanEmail(m.Email);
-            string phone = Regex.Replace(m.Phone ?? "", @"\D", "");
-            if (phone.Length != 10) throw new StoreException("Please enter a 10-digit mobile number.");
+            string phone = VendorController.Mobile(m.Phone);
             string gstin = (m.Gstin ?? "").Trim().ToUpperInvariant();
             if (!Regex.IsMatch(gstin, @"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) throw new StoreException("Please enter a valid 15-character GSTIN.");
             string pan = (m.Pan ?? "").Trim().ToUpperInvariant();
             if (!Regex.IsMatch(pan, @"^[A-Z]{5}\d{4}[A-Z]$")) throw new StoreException("Please enter a valid 10-character PAN.");
-            string address = Field(m.Address, "shop address", 5, 300);
-            string city = Field(m.City, "city", 2, 80);
+            VendorController.PanMatchesGstin(pan, gstin);
+            string address = Field(m.Address, "shop address", 10, 300);
+            string pincode = VendorController.Pincode(m.Pincode);
+            string city = VendorController.Place(Field(m.City, "city", 2, 80));
+            string state = VendorController.Place(Field(m.State, "state", 2, 60));
             if (m.PinFrom < 100000 || m.PinFrom > 999999 || m.PinTo < 100000 || m.PinTo > 999999) throw new StoreException("Please enter 6-digit PIN codes for the delivery area.");
             if (m.PinFrom > m.PinTo) throw new StoreException("The first PIN code must not be bigger than the last one.");
             string days = m.DeliveryDays is "1-2 days" or "3-5 days" or "5-7 days" ? m.DeliveryDays : "3-5 days";
             string cats = Field(m.Categories, "things the shop sells", 3, 300);
-            string bankName = Field(m.BankName, "bank account name");
+            string bankName = VendorController.Holder(Field(m.BankName, "bank account name"));
             string account = Regex.Replace(m.BankAccount ?? "", @"\s", "");
             if (!Regex.IsMatch(account, @"^\d{9,18}$")) throw new StoreException("Please enter a valid bank account number.");
             string ifsc = (m.BankIfsc ?? "").Trim().ToUpperInvariant();
@@ -481,9 +484,9 @@ namespace HemStore.Controllers
             var old = await c.QueryFirstOrDefaultAsync<(string BusinessName, string BankAccount, string BankIfsc)>("SELECT business_name, bank_account, bank_ifsc FROM vendors WHERE id = @id FOR UPDATE", new { id }, tx);
             if (old.BusinessName == null) throw new StoreException("Vendor not found.", 404);
             await c.ExecuteAsync(@"UPDATE vendors SET business_name = @business, owner_name = @owner, email = @email, phone = @phone, gstin = @gstin, pan = @pan,
-                                          address = @address, city = @city, pin_from = @PinFrom, pin_to = @PinTo, delivery_days = @days, categories = @cats,
+                                          address = @address, pincode = @pincode, city = @city, state = @state, pin_from = @PinFrom, pin_to = @PinTo, delivery_days = @days, categories = @cats,
                                           bank_name = @bankName, bank_account = @account, bank_ifsc = @ifsc WHERE id = @id",
-                new { business, owner, email, phone, gstin, pan, address, city, m.PinFrom, m.PinTo, days, cats, bankName, account, ifsc, id }, tx);
+                new { business, owner, email, phone, gstin, pan, address, pincode, city, state, m.PinFrom, m.PinTo, days, cats, bankName, account, ifsc, id }, tx);
             bool bankChanged = old.BankAccount != account || old.BankIfsc != ifsc;
             await LogAsync(c, "Vendor details changed", business + (bankChanged ? " · bank account changed" : ""), tx);
             await tx.CommitAsync();

@@ -220,7 +220,7 @@ ACT.vendorDocUpload = function (el, vid) {
 };
 function vendorKv(v, full) {
   return '<dl class="kv"><dt>Owner</dt><dd>' + esc(v.owner_name) + '</dd><dt>Contact</dt><dd><a href="tel:' + esc(v.phone) + '">' + esc(v.phone) + '</a> · <a href="mailto:' + esc(v.email) + '">' + esc(v.email) + '</a></dd>' +
-    '<dt>Address</dt><dd>' + esc(v.address) + ', ' + esc(v.city) + '</dd><dt>Sells</dt><dd>' + esc(v.categories) + '</dd>' +
+    '<dt>Address</dt><dd>' + esc(v.address) + ', ' + esc(v.city) + (v.state ? ', ' + esc(v.state) : '') + (v.pincode ? ' – ' + esc(v.pincode) : '') + '</dd><dt>Sells</dt><dd>' + esc(v.categories) + '</dd>' +
     '<dt>Delivers to</dt><dd>PIN ' + v.pin_from + ' – ' + v.pin_to + ' · ' + esc(v.delivery_days) + '</dd>' +
     '<dt>GSTIN</dt><dd class="num">' + esc(v.gstin) + '</dd><dt>PAN</dt><dd class="num">' + esc(v.pan) + '</dd>' +
     '<dt>Bank</dt><dd>' + esc(v.bank_name) + '<div class="num">' + (full ? 'A/c ' + esc(v.bank_account) : '•••• ' + esc(v.account_last4)) + ' · IFSC ' + esc(v.bank_ifsc) + '</div></dd></dl>';
@@ -312,7 +312,7 @@ function vendorDetail(id, editing) {
       kpi('check', 'plum', rs(st.paid), 'Paid to this shop', rs(st.delivered_value) + ' delivered') + kpi('clock', 'sun', rs(due), 'Still to pay', rs(st.not_invoiced) + ' not invoiced · ' + rs(st.to_check) + ' to check · ' + rs(st.to_pay) + ' approved') + '</div>';
     var details = '<div class="cols even"><div class="card"><h3>Shop details</h3><div style="margin-top:10px">' +
       '<dl class="kv"><dt>Shop name</dt><dd>' + esc(v.business_name) + '</dd><dt>Owner</dt><dd>' + esc(v.owner_name) + '</dd><dt>Mobile</dt><dd><a href="tel:' + esc(v.phone) + '">' + esc(v.phone) + '</a></dd>' +
-      '<dt>Email</dt><dd><a href="mailto:' + esc(v.email) + '">' + esc(v.email) + '</a></dd><dt>Address</dt><dd>' + esc(v.address) + '</dd><dt>City</dt><dd>' + esc(v.city) + '</dd>' +
+      '<dt>Email</dt><dd><a href="mailto:' + esc(v.email) + '">' + esc(v.email) + '</a></dd><dt>Address</dt><dd>' + esc(v.address) + '</dd><dt>City</dt><dd>' + esc(v.city) + '</dd><dt>State</dt><dd>' + esc(v.state || '—') + '</dd><dt>Shop PIN code</dt><dd class="num">' + esc(v.pincode || '—') + '</dd>' +
       '<dt>Sells</dt><dd>' + esc(v.categories) + '</dd><dt>Delivers to</dt><dd>PIN ' + v.pin_from + ' – ' + v.pin_to + '</dd><dt>Delivery time</dt><dd>' + esc(v.delivery_days) + '</dd>' +
       '<dt>Applied</dt><dd>' + whenTime(v.applied_at) + '</dd><dt>Reviewed</dt><dd>' + (v.reviewed_at ? whenTime(v.reviewed_at) + ' · ' + esc(v.reviewed_by || '') : '—') + '</dd><dt>Last login</dt><dd>' + (v.last_login_at ? whenTime(v.last_login_at) : 'Never') + '</dd></dl></div></div>' +
       '<div class="card"><h3>Tax and bank</h3><div style="margin-top:10px"><dl class="kv"><dt>GSTIN</dt><dd class="num">' + esc(v.gstin) + '</dd><dt>PAN</dt><dd class="num">' + esc(v.pan) + '</dd>' +
@@ -334,19 +334,21 @@ function vendorDetail(id, editing) {
 function vendorEditForm(v) {
   function f(id, label, value, attrs) { return '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" value="' + esc(value == null ? '' : value) + '"' + (attrs || '') + '></div>'; }
   return '<form class="card stack" data-submit="saveVendor" data-id="' + v.id + '" novalidate><h3>Shop</h3>' +
-    '<div class="grid2">' + f('veBiz', 'Shop / business name', v.business_name, ' maxlength="120"') + f('veOwner', "Owner's name", v.owner_name, ' maxlength="100"') + '</div>' +
-    '<div class="grid2">' + f('veEmail', 'Email (used to log in)', v.email, ' type="email"') + f('vePhone', 'Mobile', v.phone, ' inputmode="numeric" maxlength="10"') + '</div>' +
+    '<div class="grid2">' + f('veBiz', 'Business name (letters only)', v.business_name, ' maxlength="120" data-only="alpha"') + f('veOwner', 'Owner name (letters only)', v.owner_name, ' maxlength="100" data-only="alpha"') + '</div>' +
+    '<div class="grid2">' + f('veEmail', 'Email (used to log in)', v.email, ' type="email"') + f('vePhone', 'Mobile', v.phone, ' inputmode="numeric" maxlength="10" data-only="digits"') + '</div>' +
     f('veAddr', 'Shop address', v.address, ' maxlength="300"') +
-    '<div class="grid3">' + f('veCity', 'City', v.city, ' maxlength="80"') + f('vePinFrom', 'Delivers from PIN', v.pin_from, ' inputmode="numeric" maxlength="6"') + f('vePinTo', 'to PIN', v.pin_to, ' inputmode="numeric" maxlength="6"') + '</div>' +
+    '<div class="grid3"><div class="field"><label for="vePin">Shop PIN code</label><input class="input" id="vePin" value="' + esc(v.pincode || '') + '" inputmode="numeric" maxlength="6" data-only="digits" data-pin="veCity,veState,vePinNote"><span class="help" id="vePinNote">City and state fill in from the PIN code.</span></div>' +
+      f('veCity', 'City / district', v.city, ' maxlength="80" data-only="place"') + f('veState', 'State', v.state, ' maxlength="60" data-only="place"') + '</div>' +
+    '<div class="grid2">' + f('vePinFrom', 'Delivers from PIN', v.pin_from, ' inputmode="numeric" maxlength="6" data-only="digits"') + f('vePinTo', 'to PIN', v.pin_to, ' inputmode="numeric" maxlength="6" data-only="digits"') + '</div>' +
     '<div class="grid2"><div class="field"><label for="veDays">Delivery time</label><select class="input" id="veDays">' + ['1-2 days', '3-5 days', '5-7 days'].map(function (d) { return '<option' + (d === v.delivery_days ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></div>' + f('veCats', 'Sells', v.categories, ' maxlength="300"') + '</div>' +
-    '<h3>Tax and bank</h3><div class="grid2">' + f('veGst', 'GSTIN', v.gstin, ' maxlength="15" style="text-transform:uppercase"') + f('vePan', 'PAN', v.pan, ' maxlength="10" style="text-transform:uppercase"') + '</div>' +
-    '<div class="grid3">' + f('veBank', 'Bank account name', v.bank_name, ' maxlength="120"') + f('veAcc', 'Account number', v.bank_account, ' inputmode="numeric" maxlength="18"') + f('veIfsc', 'IFSC', v.bank_ifsc, ' maxlength="11" style="text-transform:uppercase"') + '</div>' +
+    '<h3>Tax and bank</h3><div class="grid2">' + f('veGst', 'GSTIN', v.gstin, ' maxlength="15" data-only="alnum" style="text-transform:uppercase"') + f('vePan', 'PAN', v.pan, ' maxlength="10" data-only="alnum" style="text-transform:uppercase"') + '</div>' +
+    '<div class="grid3">' + f('veBank', 'Account holder name', v.bank_name, ' maxlength="120" data-only="person"') + f('veAcc', 'Account number', v.bank_account, ' inputmode="numeric" maxlength="18" data-only="digits"') + f('veIfsc', 'IFSC', v.bank_ifsc, ' maxlength="11" data-only="alnum" style="text-transform:uppercase"') + '</div>' +
     '<div class="info-box">' + I('info') + '<span>Changes are saved in the admin activity log. If you change the bank account, check it with the cancelled cheque before paying.</span></div>' +
     '<div class="form-error" id="veError" hidden></div><div class="row"><button class="btn primary" type="submit">' + I('check') + ' Save details</button><a class="btn line" href="#a-vendors/' + v.id + '">Cancel</a></div></form>';
 }
 ACT.saveVendor = function (btn, id) {
   var err = document.getElementById('veError'); err.hidden = true;
-  var body = { businessName: val('veBiz'), ownerName: val('veOwner'), email: val('veEmail'), phone: val('vePhone'), address: val('veAddr'), city: val('veCity'),
+  var body = { businessName: val('veBiz'), ownerName: val('veOwner'), email: val('veEmail'), phone: val('vePhone'), address: val('veAddr'), pincode: val('vePin'), city: val('veCity'), state: val('veState'),
     pinFrom: Number(val('vePinFrom')) || 0, pinTo: Number(val('vePinTo')) || 0, deliveryDays: val('veDays'), categories: val('veCats'),
     gstin: val('veGst'), pan: val('vePan'), bankName: val('veBank'), bankAccount: val('veAcc'), bankIfsc: val('veIfsc') };
   busy(btn, api('POST', '/api/admin/vendors/' + id, body).then(function (j) { toast(j.message); go('a-vendors/' + id); })

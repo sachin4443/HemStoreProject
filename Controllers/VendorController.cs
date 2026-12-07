@@ -31,6 +31,55 @@ namespace HemStore.Controllers
 
         private int VendorId => Me.Id(User);
 
+        // ------------------------------------------------------------------ shared checks (registration and admin edit)
+        /// <summary>Letters and single spaces only (A–Z), e.g. shop and owner names.</summary>
+        public static string Letters(string? v, string label, int min = 2, int max = 100)
+        {
+            string s = Regex.Replace((v ?? "").Trim(), @"\s+", " ");
+            if (s.Length == 0) throw new StoreException($"Please enter the {label}.");
+            if (!Regex.IsMatch(s, @"^[A-Za-z]+( [A-Za-z]+)*$")) throw new StoreException($"The {label} can have only letters (A–Z) and spaces.");
+            if (s.Length < min || s.Length > max) throw new StoreException($"The {label} must be {min} to {max} letters.");
+            return s;
+        }
+
+        /// <summary>Indian mobile: 10 digits starting with 6, 7, 8 or 9.</summary>
+        public static string Mobile(string? v)
+        {
+            string p = Regex.Replace(v ?? "", @"\D", "");
+            if (p.Length == 12 && p.StartsWith("91")) p = p[2..];
+            if (!Regex.IsMatch(p, @"^[6-9]\d{9}$")) throw new StoreException("Please enter a valid 10-digit mobile number (starting with 6, 7, 8 or 9).");
+            return p;
+        }
+
+        public static string Pincode(string? v)
+        {
+            string p = (v ?? "").Trim();
+            if (!Regex.IsMatch(p, @"^[1-9]\d{5}$")) throw new StoreException("Please enter the shop's 6-digit PIN code.");
+            return p;
+        }
+
+        /// <summary>City / state names: letters, spaces and . - &amp;</summary>
+        public static string Place(string v)
+        {
+            v = Regex.Replace(v, @"\s+", " ");
+            if (!Regex.IsMatch(v, @"^[A-Za-z][A-Za-z .&-]*$")) throw new StoreException("City and state can have only letters and spaces.");
+            return v;
+        }
+
+        /// <summary>Bank account holder: letters, dots and spaces.</summary>
+        public static string Holder(string v)
+        {
+            v = Regex.Replace(v, @"\s+", " ");
+            if (!Regex.IsMatch(v, @"^[A-Za-z][A-Za-z. ]*$")) throw new StoreException("The account holder name can have only letters, dots and spaces.");
+            return v;
+        }
+
+        /// <summary>The PAN inside a GSTIN (characters 3 to 12) must be the shop's PAN.</summary>
+        public static void PanMatchesGstin(string pan, string gstin)
+        {
+            if (gstin.Substring(2, 10) != pan) throw new StoreException("The PAN does not match the GSTIN (characters 3 to 12 of the GSTIN are the PAN).");
+        }
+
         private static string Need(string? v, string label, int min = 2, int max = 150)
         {
             v = (v ?? "").Trim();
@@ -50,6 +99,8 @@ namespace HemStore.Controllers
             public string? Pan { get; set; }
             public string? Address { get; set; }
             public string? City { get; set; }
+            public string? Pincode { get; set; }
+            public string? State { get; set; }
             public int PinFrom { get; set; }
             public int PinTo { get; set; }
             public string? DeliveryDays { get; set; }
@@ -70,23 +121,25 @@ namespace HemStore.Controllers
         [RequestSizeLimit(25 * 1024 * 1024)]
         public async Task<IActionResult> Register([FromForm] RegisterForm f)
         {
-            string business = Need(f.BusinessName, "shop / business name");
-            string owner = Need(f.OwnerName, "owner's name", 2, 100);
+            string business = Letters(f.BusinessName, "business name", 2, 120);
+            string owner = Letters(f.OwnerName, "owner name", 2, 100);
             string email = AuthController.CleanEmail(f.Email);
-            string phone = Regex.Replace(f.Phone ?? "", @"\D", "");
-            if (phone.Length != 10) throw new StoreException("Please enter a 10-digit mobile number.");
+            string phone = Mobile(f.Phone);
             AuthController.CheckPassword(f.Password ?? "");
             string gstin = (f.Gstin ?? "").Trim().ToUpperInvariant();
             if (!Regex.IsMatch(gstin, @"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")) throw new StoreException("Please enter a valid 15-character GSTIN.");
             string pan = (f.Pan ?? "").Trim().ToUpperInvariant();
             if (!Regex.IsMatch(pan, @"^[A-Z]{5}\d{4}[A-Z]$")) throw new StoreException("Please enter a valid 10-character PAN.");
-            string address = Need(f.Address, "shop address", 5, 300);
-            string city = Need(f.City, "city", 2, 80);
+            PanMatchesGstin(pan, gstin);
+            string address = Need(f.Address, "shop address", 10, 300);
+            string pincode = Pincode(f.Pincode);
+            string city = VendorController.Place(Need(f.City, "city", 2, 80));
+            string state = VendorController.Place(Need(f.State, "state", 2, 60));
             if (f.PinFrom < 100000 || f.PinFrom > 999999 || f.PinTo < 100000 || f.PinTo > 999999) throw new StoreException("Please enter 6-digit PIN codes for your delivery area.");
             if (f.PinFrom > f.PinTo) throw new StoreException("The first PIN code must not be bigger than the last one.");
             string days = f.DeliveryDays is "1-2 days" or "3-5 days" or "5-7 days" ? f.DeliveryDays : "3-5 days";
             string cats = Need(f.Categories, "things you will sell", 3, 300);
-            string bankName = Need(f.BankName, "bank account name");
+            string bankName = VendorController.Holder(Need(f.BankName, "bank account name"));
             string account = Regex.Replace(f.BankAccount ?? "", @"\s", "");
             if (!Regex.IsMatch(account, @"^\d{9,18}$")) throw new StoreException("Please enter a valid bank account number.");
             string ifsc = (f.BankIfsc ?? "").Trim().ToUpperInvariant();
@@ -105,10 +158,10 @@ namespace HemStore.Controllers
 
             await using var tx = await c.BeginTransactionAsync();
             int id = await c.ExecuteScalarAsync<int>(@"
-                INSERT INTO vendors (business_name, owner_name, email, phone, password_hash, gstin, pan, address, city, pin_from, pin_to,
+                INSERT INTO vendors (business_name, owner_name, email, phone, password_hash, gstin, pan, address, pincode, city, state, pin_from, pin_to,
                                      delivery_days, categories, bank_name, bank_account, bank_ifsc)
-                VALUES (@business, @owner, @email, @phone, @hash, @gstin, @pan, @address, @city, @PinFrom, @PinTo, @days, @cats, @bankName, @account, @ifsc)
-                RETURNING id", new { business, owner, email, phone, hash = AuthController.Hash(f.Password!), gstin, pan, address, city, f.PinFrom, f.PinTo, days, cats, bankName, account, ifsc }, tx);
+                VALUES (@business, @owner, @email, @phone, @hash, @gstin, @pan, @address, @pincode, @city, @state, @PinFrom, @PinTo, @days, @cats, @bankName, @account, @ifsc)
+                RETURNING id", new { business, owner, email, phone, hash = AuthController.Hash(f.Password!), gstin, pan, address, pincode, city, state, f.PinFrom, f.PinTo, days, cats, bankName, account, ifsc }, tx);
             foreach (var d in docs)
                 await c.ExecuteAsync("INSERT INTO vendor_documents (vendor_id, doc_type, file_name, original) VALUES (@id, @Type, @File, @Original)", new { id, d.Type, d.File, d.Original }, tx);
             await tx.CommitAsync();

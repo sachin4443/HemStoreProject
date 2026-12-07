@@ -286,6 +286,10 @@ CREATE TABLE IF NOT EXISTS invoices
 CREATE UNIQUE INDEX IF NOT EXISTS ux_invoices_vendor_no ON invoices (vendor_id, lower(invoice_no));
 CREATE INDEX IF NOT EXISTS ix_invoices_status ON invoices (status, submitted_at DESC);
 
+-- ---------------------------------------------------------------- vendor shop PIN code and state (added later)
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS pincode text;
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS state text;
+
 -- ---------------------------------------------------------------- admin access rights
 -- is_super = full access to every screen. permissions = what a normal admin may do, per screen:
 --   {"vendors": ["view", "edit"], "reports": ["view", "export"], ...}

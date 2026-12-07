@@ -107,19 +107,22 @@ VIEWS['v-register'] = function () {
   var docs = [['rgGst', 'GST certificate', 'image/*,application/pdf'], ['rgPan', 'PAN card', 'image/*,application/pdf'], ['rgCheque', 'Cancelled cheque', 'image/*,application/pdf'], ['rgShop', 'Shop photo (outside)', 'image/*']];
   var body =
     '<section data-step="1"' + (step === 1 ? '' : ' hidden') + '>' +
-      '<div class="grid2">' + f('rgBiz', 'Shop / business name', 'text', 'maxlength="150" required') + f('rgOwner', 'Owner name', 'text', 'maxlength="100" required') +
-      f('rgPhone', 'Mobile', 'tel', 'inputmode="numeric" maxlength="10" required') + f('rgEmail', 'Email (used to log in)', 'email', 'required') +
-      f('rgGstin', 'GSTIN', 'text', 'maxlength="15" style="text-transform:uppercase" required') + f('rgPanNo', 'PAN', 'text', 'maxlength="10" style="text-transform:uppercase" required') + '</div>' +
-      f('rgAddr', 'Shop address', 'text', 'maxlength="300" required') +
-      '<div class="grid2">' + f('rgCity', 'City', 'text', 'maxlength="80" required') + '<div></div></div>' +
+      '<div class="grid2">' + f('rgBiz', 'Business name *', 'text', 'maxlength="120" data-only="alpha" placeholder="Letters only, e.g. Sharma Book Depot" required') + f('rgOwner', 'Owner name *', 'text', 'maxlength="100" data-only="alpha" placeholder="Letters only" autocomplete="name" required') +
+      f('rgPhone', 'Mobile number *', 'tel', 'inputmode="numeric" maxlength="10" data-only="digits" placeholder="10 digits" autocomplete="tel-national" required') + f('rgEmail', 'Email (used to log in) *', 'email', 'maxlength="150" autocomplete="email" required') +
+      f('rgGstin', 'GSTIN *', 'text', 'maxlength="15" data-only="alnum" placeholder="e.g. 09ABCDE1234F1Z5" style="text-transform:uppercase" required') + f('rgPanNo', 'PAN *', 'text', 'maxlength="10" data-only="alnum" placeholder="e.g. ABCDE1234F" style="text-transform:uppercase" required') + '</div>' +
+      f('rgAddr', 'Shop address (shop no., street, area) *', 'text', 'maxlength="300" autocomplete="street-address" required') +
+      '<div class="grid3"><div class="field"><label for="rgPin">Shop PIN code *</label><input class="input" id="rgPin" type="text" inputmode="numeric" maxlength="6" data-only="digits" placeholder="6 digits" autocomplete="postal-code" required><span class="help" id="rgPinNote">City and state fill in from the PIN code.</span></div>' +
+        f('rgCity', 'City / district *', 'text', 'maxlength="80" data-only="place" required') + f('rgState', 'State *', 'text', 'maxlength="60" data-only="place" required') + '</div>' +
       '<div class="field"><label>What will you sell?</label><div class="filters" id="rgCats">' + REG_CATS.map(function (c) { return '<label class="chip"><input type="checkbox" value="' + esc(c) + '" hidden>' + esc(c) + '</label>'; }).join('') + '</div></div>' +
-      '<div class="grid2">' + pwField('rgPass', 'Password for your shop login', 'new-password') + '<div class="field"><label>&nbsp;</label><span class="help">8+ characters, with letters and numbers.</span></div></div>' +
+      '<div class="grid2">' + pwField('rgPass', 'Password for your shop login *', 'new-password') + pwField('rgPass2', 'Confirm password *', 'new-password') + '</div>' +
+      '<span class="help">8+ characters, with letters and numbers.</span>' +
     '</section>' +
     '<section data-step="2"' + (step === 2 ? '' : ' hidden') + '>' +
-      '<div class="grid2">' + f('rgPinFrom', 'Deliver from PIN code', 'text', 'inputmode="numeric" maxlength="6" required') + f('rgPinTo', 'Deliver to PIN code', 'text', 'inputmode="numeric" maxlength="6" required') + '</div>' +
+      '<div class="grid2">' + f('rgPinFrom', 'Deliver from PIN code *', 'text', 'inputmode="numeric" maxlength="6" data-only="digits" required') + f('rgPinTo', 'Deliver to PIN code *', 'text', 'inputmode="numeric" maxlength="6" data-only="digits" required') + '</div>' +
       '<span class="help">Orders from students in this PIN range come to you.</span>' +
       '<div class="field"><label>Delivery time</label><div class="filters" id="rgDays">' + ['1-2 days', '3-5 days', '5-7 days'].map(function (d, i) { return '<label class="chip' + (i === 1 ? ' on' : '') + '"><input type="radio" name="rgDays" value="' + d + '"' + (i === 1 ? ' checked' : '') + ' hidden>' + d + '</label>'; }).join('') + '</div></div>' +
-      '<div class="grid3">' + f('rgBank', 'Bank account name', 'text', 'maxlength="150" required') + f('rgAcc', 'Account number', 'text', 'inputmode="numeric" maxlength="18" required') + f('rgIfsc', 'IFSC', 'text', 'maxlength="11" style="text-transform:uppercase" required') + '</div>' +
+      '<div class="grid2">' + f('rgBank', 'Account holder name (as in bank) *', 'text', 'maxlength="150" data-only="person" required') + f('rgIfsc', 'IFSC *', 'text', 'maxlength="11" data-only="alnum" placeholder="e.g. SBIN0001234" style="text-transform:uppercase" required') +
+      f('rgAcc', 'Account number *', 'password', 'inputmode="numeric" maxlength="18" data-only="digits" autocomplete="off" required') + f('rgAcc2', 'Re-enter account number *', 'text', 'inputmode="numeric" maxlength="18" data-only="digits" autocomplete="off" required') + '</div>' +
       '<div class="info-box">' + I('info') + '<span>Payments are sent to this account after HEM approves your invoice, usually within 3 working days.</span></div>' +
     '</section>' +
     '<section data-step="3"' + (step === 3 ? '' : ' hidden') + '><div class="grid2">' + docs.map(function (d) {
@@ -149,6 +152,9 @@ function regShow(step) {
   submit.className = 'btn ' + (step < 4 ? 'blue' : 'green');
   submit.innerHTML = step < 4 ? 'Next ' + I('arrow') : I('send') + ' Submit for approval';
   document.getElementById('rgError').hidden = true;
+  if (step === 2) { /* start the delivery range at the shop's own PIN */
+    ['rgPinFrom', 'rgPinTo'].forEach(function (id) { var i = document.getElementById(id); if (!i.value) i.value = val('rgPin'); });
+  }
   if (step === 4) regReview();
   window.scrollTo(0, 0);
 }
@@ -158,32 +164,54 @@ function regReview() {
   var acc = val('rgAcc');
   var files = ['rgGst', 'rgPan', 'rgCheque', 'rgShop'].filter(function (id) { var f = document.getElementById(id); return f.files && f.files[0]; }).length;
   document.getElementById('rgReview').innerHTML = '<dt>Business</dt><dd>' + esc(val('rgBiz')) + ' · ' + esc(val('rgOwner')) + '</dd><dt>Contact</dt><dd>' + esc(val('rgPhone')) + ' · ' + esc(val('rgEmail')) + '</dd>' +
+    '<dt>Shop address</dt><dd>' + esc(val('rgAddr')) + ', ' + esc(val('rgCity')) + ', ' + esc(val('rgState')) + ' – ' + esc(val('rgPin')) + '</dd>' +
     '<dt>GSTIN / PAN</dt><dd>' + esc(val('rgGstin').toUpperCase()) + ' · ' + esc(val('rgPanNo').toUpperCase()) + '</dd><dt>Sells</dt><dd>' + esc(regCats().join(', ')) + '</dd>' +
     '<dt>Delivers to</dt><dd>PIN ' + esc(val('rgPinFrom')) + ' – ' + esc(val('rgPinTo')) + ' · ' + esc(regDays()) + '</dd>' +
     '<dt>Bank</dt><dd>' + esc(val('rgBank')) + ' •••• ' + esc(acc.slice(-4)) + ' (IFSC ' + esc(val('rgIfsc').toUpperCase()) + ')</dd><dt>Documents</dt><dd>' + files + ' of 4 added</dd>';
 }
+var RX_ALPHA = /^[A-Za-z]+( [A-Za-z]+)*$/;
 function regCheck(step) {
-  var e = function (m) { throw new Error(m); };
+  document.querySelectorAll('#regForm .input.bad').forEach(function (i) { i.classList.remove('bad'); });
+  var e = function (m, id) {
+    var el = id && document.getElementById(id);
+    if (el) { el.classList.add('bad'); el.focus(); }
+    throw new Error(m);
+  };
+  var clean = function (id) { var el = document.getElementById(id); el.value = el.value.trim().replace(/\s+/g, ' '); return el.value; };
   if (step === 1) {
-    if (val('rgBiz').length < 2) e('Please enter the shop / business name.');
-    if (val('rgOwner').length < 2) e('Please enter the owner name.');
-    if (!/^\d{10}$/.test(val('rgPhone'))) e('Please enter a 10-digit mobile number.');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('rgEmail'))) e('Please enter a valid email.');
-    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(val('rgGstin').toUpperCase())) e('Please enter a valid 15-character GSTIN.');
-    if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(val('rgPanNo').toUpperCase())) e('Please enter a valid 10-character PAN.');
-    if (val('rgAddr').length < 5) e('Please enter the shop address.');
-    if (val('rgCity').length < 2) e('Please enter the city.');
+    var biz = clean('rgBiz'), owner = clean('rgOwner');
+    if (!biz) e('Please enter the business name.', 'rgBiz');
+    if (!RX_ALPHA.test(biz)) e('The business name can have only letters (A–Z) and spaces.', 'rgBiz');
+    if (biz.length < 2) e('The business name must be at least 2 letters.', 'rgBiz');
+    if (!owner) e('Please enter the owner name.', 'rgOwner');
+    if (!RX_ALPHA.test(owner)) e('The owner name can have only letters (A–Z) and spaces.', 'rgOwner');
+    if (owner.length < 2) e('The owner name must be at least 2 letters.', 'rgOwner');
+    if (!val('rgPhone')) e('Please enter the mobile number.', 'rgPhone');
+    if (!/^[6-9]\d{9}$/.test(val('rgPhone'))) e('Please enter a valid 10-digit mobile number (starting with 6, 7, 8 or 9).', 'rgPhone');
+    if (!val('rgEmail')) e('Please enter the email.', 'rgEmail');
+    if (!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(val('rgEmail'))) e('Please enter a valid email, e.g. name@example.com.', 'rgEmail');
+    var gst = val('rgGstin').toUpperCase(), pan = val('rgPanNo').toUpperCase();
+    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gst)) e('Please enter a valid 15-character GSTIN, e.g. 09ABCDE1234F1Z5.', 'rgGstin');
+    if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) e('Please enter a valid 10-character PAN, e.g. ABCDE1234F.', 'rgPanNo');
+    if (gst.substr(2, 10) !== pan) e('The PAN does not match the GSTIN (characters 3 to 12 of the GSTIN are the PAN).', 'rgPanNo');
+    if (clean('rgAddr').length < 10) e('Please enter the full shop address (at least 10 characters).', 'rgAddr');
+    if (!/^[1-9]\d{5}$/.test(val('rgPin'))) e('Please enter the shop\'s 6-digit PIN code.', 'rgPin');
+    if (clean('rgCity').length < 2) e('Please enter the city.', 'rgCity');
+    if (clean('rgState').length < 2) e('Please enter the state.', 'rgState');
     if (!regCats().length) e('Choose what you will sell.');
     var pw = document.getElementById('rgPass').value;
-    if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) e('The password must be 8+ characters with letters and numbers.');
+    if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) e('The password must be 8+ characters with letters and numbers.', 'rgPass');
+    if (document.getElementById('rgPass2').value !== pw) e('The two passwords do not match.', 'rgPass2');
   }
   if (step === 2) {
-    var a = Number(val('rgPinFrom')), b = Number(val('rgPinTo'));
-    if (!/^\d{6}$/.test(val('rgPinFrom')) || !/^\d{6}$/.test(val('rgPinTo'))) e('Please enter 6-digit PIN codes.');
-    if (a > b) e('The first PIN code must not be bigger than the last one.');
-    if (val('rgBank').length < 2) e('Please enter the bank account name.');
-    if (!/^\d{9,18}$/.test(val('rgAcc'))) e('Please enter a valid account number.');
-    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(val('rgIfsc').toUpperCase())) e('Please enter a valid IFSC code.');
+    if (!/^[1-9]\d{5}$/.test(val('rgPinFrom'))) e('Please enter a 6-digit PIN code.', 'rgPinFrom');
+    if (!/^[1-9]\d{5}$/.test(val('rgPinTo'))) e('Please enter a 6-digit PIN code.', 'rgPinTo');
+    if (Number(val('rgPinFrom')) > Number(val('rgPinTo'))) e('The first PIN code must not be bigger than the last one.', 'rgPinTo');
+    var holder = clean('rgBank');
+    if (!/^[A-Za-z][A-Za-z. ]*$/.test(holder) || holder.length < 2) e('Please enter the account holder name (letters only).', 'rgBank');
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(val('rgIfsc').toUpperCase())) e('Please enter a valid 11-character IFSC, e.g. SBIN0001234.', 'rgIfsc');
+    if (!/^\d{9,18}$/.test(val('rgAcc'))) e('Please enter a valid account number (9 to 18 digits).', 'rgAcc');
+    if (val('rgAcc2') !== val('rgAcc')) e('The two account numbers do not match.', 'rgAcc2');
   }
   if (step === 3) {
     ['rgGst', 'rgPan', 'rgCheque', 'rgShop'].forEach(function (id, i) {
@@ -207,7 +235,7 @@ ACT.regNext = function (btn) {
   try { regCheck(S.reg.step); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
   if (S.reg.step < 4) { regShow(S.reg.step + 1); return; }
   var fd = new FormData();
-  var map = { BusinessName: 'rgBiz', OwnerName: 'rgOwner', Email: 'rgEmail', Phone: 'rgPhone', Gstin: 'rgGstin', Pan: 'rgPanNo', Address: 'rgAddr', City: 'rgCity',
+  var map = { BusinessName: 'rgBiz', OwnerName: 'rgOwner', Email: 'rgEmail', Phone: 'rgPhone', Gstin: 'rgGstin', Pan: 'rgPanNo', Address: 'rgAddr', Pincode: 'rgPin', City: 'rgCity', State: 'rgState',
     PinFrom: 'rgPinFrom', PinTo: 'rgPinTo', BankName: 'rgBank', BankAccount: 'rgAcc', BankIfsc: 'rgIfsc' };
   Object.keys(map).forEach(function (k) { fd.append(k, val(map[k])); });
   fd.append('Password', document.getElementById('rgPass').value);
@@ -223,3 +251,49 @@ ACT.regNext = function (btn) {
     document.getElementById('app').innerHTML = authPage(logo(true) + '<div class="card stack auth-card celebrate pop"><div class="tick">' + I('check') + '</div><h1>Application sent!</h1><p>' + esc(j.message) + '</p><a class="btn blue lg" href="#vendor-login">Go to vendor login</a></div>');
   }).catch(function (e) { err.textContent = e.message; err.hidden = false; throw e; })).catch(function () { });
 };
+
+/* ---------------- input rules shared by the vendor forms ----------------
+   data-only="alpha"  letters and spaces      (business / owner names)
+   data-only="person" letters, dots, spaces   (bank account holder)
+   data-only="place"  letters, spaces, . - &   (city / state)
+   data-only="digits" numbers only            (mobile, PIN, account)
+   data-only="alnum"  A–Z and 0–9, upper case (GSTIN, PAN, IFSC)   */
+var ONLY = { alpha: /[^A-Za-z ]/g, person: /[^A-Za-z. ]/g, place: /[^A-Za-z .&-]/g, digits: /\D/g, alnum: /[^A-Za-z0-9]/g };
+document.addEventListener('input', function (e) {
+  var t = e.target, kind = t.getAttribute && t.getAttribute('data-only');
+  if (kind && ONLY[kind]) {
+    var v = t.value.replace(ONLY[kind], '');
+    if (kind === 'alnum') v = v.toUpperCase();
+    if (kind !== 'digits' && kind !== 'alnum') v = v.replace(/^ +/, '').replace(/ {2,}/g, ' ');
+    if (v !== t.value) { var at = t.selectionStart - (t.value.length - v.length); t.value = v; try { t.setSelectionRange(at, at); } catch (x) { } }
+  }
+  if (t.classList && t.classList.contains('bad')) t.classList.remove('bad');
+  var pin = t.getAttribute && t.getAttribute('data-pin');
+  if (t.id === 'rgPin') pinLookup(t, 'rgCity', 'rgState', 'rgPinNote');
+  else if (pin) pinLookup(t, pin.split(',')[0], pin.split(',')[1], pin.split(',')[2]);
+});
+
+/* PIN code → city and state, through our server (India Post data). The fields stay editable if the lookup fails. */
+var PIN_CACHE = {};
+function pinLookup(input, cityId, stateId, noteId) {
+  var pin = input.value;
+  var note = document.getElementById(noteId);
+  var say = function (m, cls) { if (note) { note.textContent = m; note.className = 'help ' + (cls || ''); } };
+  if (!/^\d{6}$/.test(pin)) { say(pin.length ? 'Enter all 6 digits.' : 'City and state fill in from the PIN code.'); return; }
+  if (!/^[1-9]/.test(pin)) { say('A PIN code cannot start with 0.', 'err'); return; }
+  var put = function (j) {
+    if (document.getElementById(cityId)) document.getElementById(cityId).value = j.city;
+    if (document.getElementById(stateId)) document.getElementById(stateId).value = j.state;
+    ['bad'].forEach(function (c) { [cityId, stateId].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove(c); }); });
+    say('✓ ' + j.city + ', ' + j.state + (j.areas && j.areas.length ? ' · ' + j.areas.slice(0, 3).join(', ') + (j.areas.length > 3 ? '…' : '') : ''), 'ok');
+  };
+  if (PIN_CACHE[pin]) { put(PIN_CACHE[pin]); return; }
+  say('Finding city and state…');
+  api('GET', '/api/pincode/' + pin).then(function (j) {
+    PIN_CACHE[pin] = j;
+    if (input.value === pin) put(j); /* ignore answers for a PIN that was changed meanwhile */
+  }).catch(function (x) {
+    if (input.value !== pin) return;
+    say((x && x.message) || 'Could not find this PIN code. Please type the city and state.', 'err');
+  });
+}
